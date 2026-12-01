@@ -152,14 +152,20 @@ function ImportCard({
 
         <Button onClick={() => void submit()} disabled={busy || !file}>
           <UploadIcon className="size-4" />
-          {busy ? "Memproses file..." : `Impor ${title}`}
+          {busy
+            ? "Memproses file..."
+            : kind === "beneficiaries"
+              ? "Impor Penerima Manfaat"
+              : "Impor Lembaga"}
         </Button>
 
         {result && (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-white/3">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-sm font-bold text-gray-800 dark:text-white/90">
-                Hasil impor {title.toLowerCase()}
+                {kind === "beneficiaries"
+                  ? "Hasil impor penerima manfaat"
+                  : "Hasil impor lembaga"}
               </p>
               <Button
                 size="sm"

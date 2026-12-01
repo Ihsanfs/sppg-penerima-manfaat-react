@@ -55,6 +55,28 @@ function parseKategori(value: unknown): Record<string, number> {
   return {};
 }
 
+function formatTanggal(value: unknown): string {
+  if (!value) return "-";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+}
+
+function hariTanggal(value: unknown): string {
+  if (!value) return "";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("id-ID", {
+    weekday: "long",
+    timeZone: "Asia/Jakarta",
+  });
+}
+
 function formatDateTime(value: unknown): string {
   if (!value) return "-";
   const date = new Date(String(value));
@@ -133,9 +155,14 @@ export default function Reports() {
       id: "tanggal",
       header: "Tanggal",
       cell: (info) => (
-        <span className="font-medium text-gray-800 dark:text-white/90">
-          {info.getValue()}
-        </span>
+        <div>
+          <span className="font-medium text-gray-800 dark:text-white/90">
+            {formatTanggal(info.getValue())}
+          </span>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {hariTanggal(info.getValue())}
+          </p>
+        </div>
       ),
     }),
     helper.accessor("total", {
@@ -185,11 +212,11 @@ export default function Reports() {
   return (
     <div>
       <PageMeta
-        title="Laporan Harian — SPPG Samarang"
+        title="Riwayat Harian — SPPG Samarang"
         description="Riwayat snapshot penerima manfaat"
       />
       <PageHeading
-        title="Laporan Harian"
+        title="Riwayat Harian"
         description="Simpan snapshot hari ini dan lihat rincian per lembaga."
         action={
           <Button
