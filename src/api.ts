@@ -2,14 +2,24 @@ import type {
   AdminDashboardData,
   AuditLog,
   Beneficiary,
+  BeneficiaryHistoryRow,
   Category,
   DailyReport,
   DailyReportDetail,
+  DataPenerimaManfaatData,
   GisData,
+  ImportResult,
   Institution,
+  ManualBookData,
   OptionsData,
   Paginated,
   PublicDashboardData,
+  RoleOption,
+  ServiceSchedule,
+  ServiceScheduleOptions,
+  SppgProfileData,
+  SppgUserRow,
+  WeeklyReport,
 } from "@/pages/sppg/types";
 
 const TOKEN_KEY = "sppg_token";
@@ -81,6 +91,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return data as T;
 }
 
+export function downloadUrl(path: string): string {
+  const token = getToken();
+  const separator = path.includes("?") ? "&" : "?";
+  return `/api${path}${separator}token=${encodeURIComponent(token ?? "")}`;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body: unknown) =>
@@ -131,7 +147,74 @@ export const api = {
     ),
   saveDailyReport: (body: { tanggal?: string; sumber?: string; catatan?: string }) =>
     api.post<{ report: DailyReport; total: number }>("/daily-reports/save", body),
+  dataPenerimaManfaat: (params: { tanggal?: string; bulan?: string } = {}) => {
+    const search = new URLSearchParams();
+    if (params.tanggal) search.set("tanggal", params.tanggal);
+    if (params.bulan) search.set("bulan", params.bulan);
+    return api.get<DataPenerimaManfaatData>(
+      `/data-penerima-manfaat?${search.toString()}`,
+    );
+  },
 
   gis: () => api.get<GisData>("/gis"),
   auditLogs: () => api.get<{ data: AuditLog[] }>("/audit-logs"),
+
+  serviceSchedules: (status?: string) =>
+    api.get<{ data: ServiceSchedule[] }>(
+      `/service-schedules${status ? `?status=${status}` : ""}`,
+    ),
+  serviceScheduleOptions: () =>
+    api.get<ServiceScheduleOptions>("/service-schedules/options"),
+  createServiceSchedule: (body: Partial<ServiceSchedule>) =>
+    api.post<ServiceSchedule>("/service-schedules", body),
+  updateServiceSchedule: (id: number, body: Partial<ServiceSchedule>) =>
+    api.put<ServiceSchedule>(`/service-schedules/${id}`, body),
+  deleteServiceSchedule: (id: number) =>
+    api.delete<{ ok: boolean }>(`/service-schedules/${id}`),
+  applyServiceSchedule: (id: number) =>
+    api.post<{ ok: boolean; affected: number }>(
+      `/service-schedules/${id}/apply`,
+      {},
+    ),
+  restoreServiceSchedule: (id: number) =>
+    api.post<{ ok: boolean; restored: number }>(
+      `/service-schedules/${id}/restore`,
+      {},
+    ),
+
+  laporanMingguan: (minggu?: string) =>
+    api.get<WeeklyReport>(`/laporan-mingguan${minggu ? `?minggu=${minggu}` : ""}`),
+  beneficiaryHistory: (params: Record<string, string | number | undefined> = {}) => {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") search.set(key, String(value));
+    });
+    return api.get<Paginated<BeneficiaryHistoryRow>>(
+      `/beneficiary-history?${search.toString()}`,
+    );
+  },
+
+  roles: () => api.get<{ data: RoleOption[] }>("/roles"),
+  users: () => api.get<{ data: SppgUserRow[] }>("/users"),
+  createUser: (body: {
+    name: string;
+    email: string;
+    password: string;
+    roles: string[];
+  }) => api.post<SppgUserRow>("/users", body),
+  updateUser: (
+    id: number,
+    body: { name: string; email: string; password?: string; roles: string[] },
+  ) => api.put<SppgUserRow>(`/users/${id}`, body),
+  deleteUser: (id: number) => api.delete<{ ok: boolean }>(`/users/${id}`),
+
+  sppgProfile: () => api.get<{ data: SppgProfileData }>("/sppg-profile"),
+  updateSppgProfile: (body: Partial<SppgProfileData>) =>
+    api.put<SppgProfileData>("/sppg-profile", body),
+
+  importBeneficiaries: (body: { csv: string; filename?: string }) =>
+    api.post<ImportResult>("/import/beneficiaries", body),
+  importInstitutions: (body: { csv: string; filename?: string }) =>
+    api.post<ImportResult>("/import/institutions", body),
+  manualBook: () => api.get<ManualBookData>("/manual-book"),
 };

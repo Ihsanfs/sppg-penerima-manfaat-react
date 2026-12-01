@@ -1,0 +1,858 @@
+import { api } from "@/api";
+import { AlertBanner, LoadingState } from "@/components/sppg/common";
+import { PageMeta } from "@/components/shared/page-meta";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { DataPenerimaManfaatData } from "@/pages/sppg/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+const GRUP_URUTAN = [
+  "tk_paud",
+  "sd_1_3",
+  "sd_4_6",
+  "smk",
+  "guru",
+  "balita",
+  "bumil",
+  "busui",
+  "kader",
+] as const;
+
+const GRUP_LABELS: Record<string, string> = {
+  tk_paud: "TK / PAUD",
+  sd_1_3: "Kelas 1-3 SD",
+  sd_4_6: "Kelas 4-6 SD",
+  smk: "SMP / SMK",
+  guru: "Guru",
+  balita: "Balita",
+  bumil: "Ibu Hamil",
+  busui: "Ibu Menyusui",
+  kader: "Kader",
+};
+
+const JENJANG_LABEL: Record<string, string> = {
+  tk_paud: "TK / PAUD",
+  sd: "SD",
+  smp: "SMP",
+  sma: "SMA",
+  smk: "SMK",
+  slb: "SLB",
+  lainnya: "Lainnya",
+};
+
+function todayISO() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+}
+
+function formatLong(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function formatShort(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function monthLabel(bulan: string) {
+  return new Date(`${bulan}-01T00:00:00`).toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function shiftMonth(bulan: string, delta: number) {
+  const [year, month] = bulan.split("-").map(Number);
+  const date = new Date(year, month - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function buildCalendar(
+  bulan: string,
+  selected: string,
+  today: string,
+  savedDates: string[],
+) {
+  const [year, month] = bulan.split("-").map(Number);
+  const first = new Date(year, month - 1, 1);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const startDow = (first.getDay() + 6) % 7; // Monday = 0
+  const saved = new Set(savedDates);
+
+  const cells: Array<null | {
+    tanggal: string;
+    hari: number;
+    isToday: boolean;
+    isSelected: boolean;
+    isFuture: boolean;
+    hasReport: boolean;
+  }> = [];
+
+  for (let i = 0; i < startDow; i += 1) cells.push(null);
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const tanggal = `${bulan}-${String(day).padStart(2, "0")}`;
+    cells.push({
+      tanggal,
+      hari: day,
+      isToday: tanggal === today,
+      isSelected: tanggal === selected,
+      isFuture: tanggal > today,
+      hasReport: saved.has(tanggal),
+    });
+  }
+
+  return cells;
+}
+
+const n = (value: unknown) => Number(value || 0);
+const dash = (value: unknown) => (n(value) > 0 ? String(n(value)) : "-");
+
+export default function DataPenerimaManfaat() {
+  const today = todayISO();
+  const [tanggal, setTanggal] = useState(today);
+  const [bulan, setBulan] = useState(today.slice(0, 7));
+  const [data, setData] = useState<DataPenerimaManfaatData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [tanggalSimpan, setTanggalSimpan] = useState(today);
+
+  const load = useCallback(
+    (targetTanggal: string, targetBulan: string) => {
+      setLoading(true);
+      setError(null);
+      api
+        .dataPenerimaManfaat({ tanggal: targetTanggal, bulan: targetBulan })
+        .then((result) => setData(result))
+        .catch((err: Error) => setError(err.message))
+        .finally(() => setLoading(false));
+    },
+    [],
+  );
+
+  useEffect(() => {
+    load(tanggal, bulan);
+  }, [tanggal, bulan, load]);
+
+  const snapshot = data?.snapshot;
+  const institusi = snapshot?.institusi ?? [];
+  const sekolah = institusi.filter((row) => row.tipe === "sekolah");
+  const posyandu = institusi.filter((row) => row.tipe === "posyandu");
+  const totalSekolah = sekolah.reduce((sum, row) => sum + n(row.total), 0);
+  const totalPosyandu = posyandu.reduce((sum, row) => sum + n(row.total), 0);
+
+  const kategori = useMemo(() => {
+    const json = snapshot?.kategori_json ?? {};
+    const entries = GRUP_URUTAN.filter((key) => json[key] !== undefined).map(
+      (key) => ({ key, label: GRUP_LABELS[key], nilai: n(json[key]) }),
+    );
+    if (entries.length > 0) return entries;
+    return GRUP_URUTAN.map((key) => ({
+      key,
+      label: GRUP_LABELS[key],
+      nilai: n(snapshot?.totals?.[key]),
+    }));
+  }, [snapshot]);
+
+  const calendarCells = useMemo(
+    () =>
+      buildCalendar(
+        data?.calendar.bulan ?? bulan,
+        tanggal,
+        today,
+        data?.calendar.dates ?? [],
+      ),
+    [data, bulan, tanggal, today],
+  );
+
+  const simpan = async (target: string, label: string) => {
+    setSaving(true);
+    setError(null);
+    setFlash(null);
+    try {
+      const result = await api.saveDailyReport({ tanggal: target });
+      setFlash(
+        `${label} berhasil. Total ${result.total} penerima manfaat untuk ${formatShort(target)}.`,
+      );
+      if (target === tanggal) {
+        setBulan(target.slice(0, 7));
+      }
+      load(tanggal, bulan);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cetakPdf = () => {
+    if (!data) return;
+    const profile = data.profile as Record<string, unknown> | null;
+    const nama = String(profile?.nama ?? "SPPG Samarang");
+    const rows = institusi
+      .map(
+        (row, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${row.nama}</td>
+          <td>${row.tipe}</td>
+          <td>${row.jenjang ? JENJANG_LABEL[row.jenjang] ?? row.jenjang : "-"}</td>
+          <td class="right">${n(row.rincian?.tk_paud) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_1) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_2) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_3) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_4) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_5) || "-"}</td>
+          <td class="right">${n(row.rincian?.kelas_6) || "-"}</td>
+          <td class="right">${n(row.rincian?.smk) || "-"}</td>
+          <td class="right">${n(row.rincian?.guru) || "-"}</td>
+          <td class="right">${n(row.rincian?.balita) || "-"}</td>
+          <td class="right">${n(row.rincian?.bumil) || "-"}</td>
+          <td class="right">${n(row.rincian?.busui) || "-"}</td>
+          <td class="right">${n(row.rincian?.kader) || "-"}</td>
+          <td class="right"><strong>${n(row.total)}</strong></td>
+        </tr>`,
+      )
+      .join("");
+
+    const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">
+<title>Data Penerima Manfaat ${data.tanggal}</title>
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; font-size: 8pt; color: #1f2937; margin: 0; }
+.head { border-bottom: 2pt solid #059669; padding-bottom: 6pt; margin-bottom: 8pt; }
+.org { font-size: 13pt; font-weight: bold; color: #065f46; }
+.addr { font-size: 8pt; color: #6b7280; }
+.title { font-size: 11pt; font-weight: bold; margin: 8pt 0 2pt; }
+.meta { font-size: 8pt; color: #4b5563; margin-bottom: 8pt; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #ecfdf5; color: #065f46; border: 0.5pt solid #a7f3d0; padding: 3pt; font-size: 7pt; }
+td { border: 0.5pt solid #e5e7eb; padding: 3pt; font-size: 7.5pt; }
+td.right, th.right { text-align: right; }
+tfoot td { background: #f3f4f6; font-weight: bold; }
+.footer { margin-top: 10pt; border-top: 0.5pt solid #d1d5db; padding-top: 4pt; font-size: 7pt; color: #9ca3af; }
+</style></head><body>
+<div class="head"><div class="org">${nama}</div>
+<div class="addr">${String(profile?.alamat ?? "Kecamatan Samarang, Kabupaten Garut")}</div></div>
+<div class="title">Data Penerima Manfaat</div>
+<div class="meta">Tanggal: <strong>${formatLong(data.tanggal)}</strong> · Total: <strong>${snapshot?.total ?? 0} orang</strong> · Sumber: ${data.isToday ? "LIVE" : data.report?.sumber_label ?? "ARSIP"}</div>
+<table><thead><tr><th>No</th><th>Nama Lembaga</th><th>Tipe</th><th>Jenjang</th>
+<th class="right">TK/PAUD</th><th class="right">K1</th><th class="right">K2</th><th class="right">K3</th>
+<th class="right">K4</th><th class="right">K5</th><th class="right">K6</th><th class="right">SMK</th>
+<th class="right">Guru</th><th class="right">Balita</th><th class="right">Bumil</th><th class="right">Busui</th>
+<th class="right">Kader</th><th class="right">Jumlah</th></tr></thead>
+<tbody>${rows}</tbody></table>
+<div class="footer">Dicetak pada ${new Date().toLocaleString("id-ID")} · ${nama}</div>
+</body></html>`;
+
+    const win = window.open("", "_blank");
+    if (!win) return;
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
+  return (
+    <div>
+      <PageMeta
+        title="Data Penerima Manfaat"
+        description="Rekap data penerima manfaat harian SPPG Samarang"
+      />
+
+      <AlertBanner message={error} />
+      {flash && (
+        <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-800 dark:bg-green-500/10 dark:text-green-300">
+          {flash}
+        </div>
+      )}
+
+      <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-gray-800 dark:text-white/90">
+            {String(
+              (data?.profile as Record<string, unknown> | null)?.nama ??
+                "SPPG Samarang",
+            )}
+          </h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            {formatLong(data?.tanggal ?? tanggal)}
+            {Boolean(
+              (data?.profile as Record<string, unknown> | null)?.kecamatan,
+            ) &&
+              ` · Kec. ${String(
+                (data?.profile as Record<string, unknown> | null)?.kecamatan,
+              )}, ${String(
+                (data?.profile as Record<string, unknown> | null)?.kabupaten,
+              )}`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            size="sm"
+            variant="light"
+            color={data?.isToday ? "success" : "warning"}
+          >
+            {data?.isToday ? "LIVE" : "ARSIP"}
+          </Badge>
+          <input
+            type="date"
+            max={today}
+            value={tanggal}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (!value || value > today) return;
+              setTanggal(value);
+              setBulan(value.slice(0, 7));
+            }}
+            className="h-9 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-theme-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setTanggal(today);
+              setBulan(today.slice(0, 7));
+              setTanggalSimpan(today);
+            }}
+          >
+            Hari Ini
+          </Button>
+          <Button size="sm" variant="outline" onClick={cetakPdf}>
+            Cetak PDF
+          </Button>
+        </div>
+      </div>
+
+      {loading && !data && <LoadingState />}
+
+      {data?.noData && (
+        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-500/10 dark:text-red-300">
+          Belum ada data tersimpan untuk tanggal ini dan tidak ada data
+          sebelumnya yang dapat ditampilkan.
+        </div>
+      )}
+
+      {data?.fallbackDate && (
+        <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          Tidak ada data tersimpan untuk tanggal{" "}
+          {formatShort(data.tanggal)}. Menampilkan data terakhir tanggal{" "}
+          {formatShort(data.fallbackDate)} (carry-forward).
+        </div>
+      )}
+
+      {data?.isToday && data.savedToday && (
+        <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-800 dark:bg-green-500/10 dark:text-green-300">
+          Data hari ini sudah tersimpan sebagai{" "}
+          <strong>{String(data.savedToday.sumber_label ?? "-")}</strong> pada{" "}
+          {data.savedToday.saved_at
+            ? new Date(data.savedToday.saved_at).toLocaleString("id-ID")
+            : "-"}
+          . Menyimpan ulang akan memperbarui data (tidak membuat baris ganda).
+        </div>
+      )}
+
+      {data?.isToday && !data.savedToday && (
+        <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          Data hari ini belum disimpan ke riwayat. Periksa angka lalu klik{" "}
+          <strong>Simpan Data Hari Ini</strong>.
+        </div>
+      )}
+
+      {data && !data.isToday && data.report && !data.fallbackDate && (
+        <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-800 dark:bg-green-500/10 dark:text-green-300">
+          Menampilkan data arsip tanggal {formatShort(data.tanggal)} yang
+          tersimpan sebagai <strong>{String(data.report.sumber_label ?? "-")}</strong> pada{" "}
+          {data.report.saved_at
+            ? new Date(data.report.saved_at).toLocaleString("id-ID")
+            : "-"}
+          . Data arsip hanya untuk dilihat.
+        </div>
+      )}
+
+      {data && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(320px,1.15fr)]">
+          <div className="space-y-5">
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Sekolah
+                </h2>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {sekolah.length} lembaga · {totalSekolah} penerima
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-200 bg-gray-50 text-center font-semibold text-gray-600 dark:border-gray-800 dark:bg-white/5 dark:text-gray-300">
+                      <th className="px-2 py-2">No</th>
+                      <th className="min-w-48 px-2 py-2 text-left">
+                        Nama Sekolah
+                      </th>
+                      <th className="px-2 py-2">TK/PAUD</th>
+                      {[1, 2, 3, 4, 5, 6].map((kelas) => (
+                        <th key={kelas} className="px-2 py-2">
+                          K{kelas}
+                        </th>
+                      ))}
+                      <th className="px-2 py-2">SMK</th>
+                      <th className="px-2 py-2">Guru</th>
+                      <th className="px-2 py-2">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sekolah.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={12}
+                          className="px-3 py-5 text-center text-gray-500 dark:text-gray-400"
+                        >
+                          Belum ada data sekolah.
+                        </td>
+                      </tr>
+                    )}
+                    {sekolah.map((row, index) => (
+                      <tr
+                        key={row.id}
+                        className="border-b border-gray-100 text-center last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/5"
+                      >
+                        <td className="px-2 py-2 text-gray-600 dark:text-gray-300">
+                          {index + 1}
+                        </td>
+                        <td className="px-2 py-2 text-left">
+                          <span className="font-semibold text-gray-800 dark:text-white/90">
+                            {row.nama}
+                          </span>
+                          {row.jenjang && (
+                            <Badge
+                              size="sm"
+                              variant="light"
+                              color="info"
+                              className="ml-1.5"
+                            >
+                              {JENJANG_LABEL[row.jenjang] ?? row.jenjang}
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-2 py-2">
+                          {row.jenjang === "tk_paud"
+                            ? dash(row.rincian?.tk_paud)
+                            : "-"}
+                        </td>
+                        {[1, 2, 3, 4, 5, 6].map((kelas) => (
+                          <td key={kelas} className="px-2 py-2">
+                            {row.jenjang === "sd"
+                              ? dash(row.rincian?.[`kelas_${kelas}`])
+                              : "-"}
+                          </td>
+                        ))}
+                        <td className="px-2 py-2">
+                          {row.jenjang === "smk" ? dash(row.rincian?.smk) : "-"}
+                        </td>
+                        <td className="px-2 py-2">
+                          {dash(row.rincian?.guru)}
+                        </td>
+                        <td className="px-2 py-2 font-bold text-gray-800 dark:text-white/90">
+                          {n(row.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-gray-200 bg-gray-50 text-center font-bold text-gray-800 dark:border-gray-700 dark:bg-white/5 dark:text-white/90">
+                      <td colSpan={2} className="px-2 py-2 text-left">
+                        JUMLAH SEKOLAH
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          sekolah.reduce(
+                            (sum, row) => sum + n(row.rincian?.tk_paud),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      {[1, 2, 3, 4, 5, 6].map((kelas) => (
+                        <td key={kelas} className="px-2 py-2">
+                          {dash(
+                            sekolah.reduce(
+                              (sum, row) =>
+                                sum + n(row.rincian?.[`kelas_${kelas}`]),
+                              0,
+                            ),
+                          )}
+                        </td>
+                      ))}
+                      <td className="px-2 py-2">
+                        {dash(
+                          sekolah.reduce(
+                            (sum, row) => sum + n(row.rincian?.smk),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          sekolah.reduce(
+                            (sum, row) => sum + n(row.rincian?.guru),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">{totalSekolah}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Posyandu
+                </h2>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {posyandu.length} posyandu · {totalPosyandu} penerima
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-200 bg-gray-50 text-center font-semibold text-gray-600 dark:border-gray-800 dark:bg-white/5 dark:text-gray-300">
+                      <th className="px-2 py-2">No</th>
+                      <th className="min-w-48 px-2 py-2 text-left">
+                        Nama Posyandu
+                      </th>
+                      <th className="px-2 py-2">Balita</th>
+                      <th className="px-2 py-2">Bumil</th>
+                      <th className="px-2 py-2">Busui</th>
+                      <th className="px-2 py-2">Kader</th>
+                      <th className="px-2 py-2">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {posyandu.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="px-3 py-5 text-center text-gray-500 dark:text-gray-400"
+                        >
+                          Belum ada data posyandu.
+                        </td>
+                      </tr>
+                    )}
+                    {posyandu.map((row, index) => (
+                      <tr
+                        key={row.id}
+                        className="border-b border-gray-100 text-center last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/5"
+                      >
+                        <td className="px-2 py-2 text-gray-600 dark:text-gray-300">
+                          {index + 1}
+                        </td>
+                        <td className="px-2 py-2 text-left">
+                          <span className="font-semibold text-gray-800 dark:text-white/90">
+                            {row.nama}
+                          </span>
+                          <Badge
+                            size="sm"
+                            variant="light"
+                            color="success"
+                            className="ml-1.5"
+                          >
+                            Posyandu
+                          </Badge>
+                        </td>
+                        <td className="px-2 py-2">{dash(row.rincian?.balita)}</td>
+                        <td className="px-2 py-2">{dash(row.rincian?.bumil)}</td>
+                        <td className="px-2 py-2">{dash(row.rincian?.busui)}</td>
+                        <td className="px-2 py-2">{dash(row.rincian?.kader)}</td>
+                        <td className="px-2 py-2 font-bold text-gray-800 dark:text-white/90">
+                          {n(row.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-gray-200 bg-gray-50 text-center font-bold text-gray-800 dark:border-gray-700 dark:bg-white/5 dark:text-white/90">
+                      <td colSpan={2} className="px-2 py-2 text-left">
+                        JUMLAH POSYANDU
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          posyandu.reduce(
+                            (sum, row) => sum + n(row.rincian?.balita),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          posyandu.reduce(
+                            (sum, row) => sum + n(row.rincian?.bumil),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          posyandu.reduce(
+                            (sum, row) => sum + n(row.rincian?.busui),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {dash(
+                          posyandu.reduce(
+                            (sum, row) => sum + n(row.rincian?.kader),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td className="px-2 py-2">{totalPosyandu}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                    Total Penerima Manfaat
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold text-gray-800 dark:text-white/90">
+                    {snapshot?.total ?? 0} orang
+                  </p>
+                </div>
+                <p className="text-right text-xs text-gray-500 dark:text-gray-400">
+                  {institusi.length} lembaga
+                  <br />
+                  {formatShort(data.tanggal)}
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Jenis Kelamin (Aktif)
+                </h2>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {formatShort(data.tanggal)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-4 p-4 text-center">
+                <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Laki-laki
+                  </p>
+                  <p className="text-2xl font-extrabold text-blue-600">
+                    {data.gender.laki}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Perempuan
+                  </p>
+                  <p className="text-2xl font-extrabold text-pink-700">
+                    {data.gender.perempuan}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5">
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Kalender
+                </h2>
+                <div className="flex gap-1">
+                  <Button
+                    size="icon-xs"
+                    variant="outline"
+                    onClick={() => setBulan(shiftMonth(bulan, -1))}
+                  >
+                    ‹
+                  </Button>
+                  <Button
+                    size="icon-xs"
+                    variant="outline"
+                    onClick={() => setBulan(shiftMonth(bulan, 1))}
+                  >
+                    ›
+                  </Button>
+                </div>
+              </div>
+              <div className="p-4">
+                <p className="mb-2 text-center text-sm font-bold text-gray-700 dark:text-gray-200">
+                  {monthLabel(data.calendar.bulan ?? bulan)}
+                </p>
+                <div className="grid grid-cols-7 gap-1">
+                  {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(
+                    (day) => (
+                      <div
+                        key={day}
+                        className="py-1 text-center text-[0.65rem] font-bold text-gray-400"
+                      >
+                        {day}
+                      </div>
+                    ),
+                  )}
+                  {calendarCells.map((cell, index) =>
+                    cell === null ? (
+                      <div key={`empty-${index}`} />
+                    ) : (
+                      <button
+                        key={cell.tanggal}
+                        type="button"
+                        disabled={cell.isFuture}
+                        onClick={() => {
+                          setTanggal(cell.tanggal);
+                          setBulan(cell.tanggal.slice(0, 7));
+                        }}
+                        className={[
+                          "relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors",
+                          cell.isSelected
+                            ? "bg-brand-600 font-bold text-white"
+                            : cell.isFuture
+                              ? "cursor-not-allowed text-gray-300 dark:text-gray-600"
+                              : cell.isToday
+                                ? "font-bold text-brand-600 ring-2 ring-inset ring-brand-500 dark:text-brand-400"
+                                : "text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10",
+                        ].join(" ")}
+                      >
+                        {cell.hari}
+                        {cell.hasReport && (
+                          <span
+                            className={[
+                              "absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full",
+                              cell.isSelected ? "bg-white" : "bg-green-500",
+                            ].join(" ")}
+                          />
+                        )}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <div className="mt-3 flex items-center gap-4 text-[0.65rem] text-gray-500 dark:text-gray-400">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-1.5 rounded-full bg-green-500" />{" "}
+                    Tersimpan
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-2 rounded-full border-2 border-brand-500" />{" "}
+                    Hari ini
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Rekap Kategori
+                </h2>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {formatShort(data.tanggal)}
+                </span>
+              </div>
+              <div className="p-4">
+                {kategori.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between border-b border-dashed border-gray-200 py-1.5 text-sm last:border-0 dark:border-gray-700"
+                  >
+                    <span className="text-gray-600 dark:text-gray-300">
+                      {item.label}
+                    </span>
+                    <span className="font-bold text-gray-800 tabular-nums dark:text-white/90">
+                      {item.nilai}
+                    </span>
+                  </div>
+                ))}
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-green-50 px-3 py-2.5 dark:bg-green-500/15">
+                  <span className="text-sm font-bold text-green-800 dark:text-green-300">
+                    TOTAL
+                  </span>
+                  <span className="text-2xl font-extrabold text-green-700 dark:text-green-200">
+                    {snapshot?.total ?? 0}
+                  </span>
+                </div>
+                <div className="mt-4 space-y-2">
+                  <Button
+                    className="w-full"
+                    disabled={saving}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Simpan data penerima manfaat hari ini? Total ${snapshot?.total ?? 0} orang.`,
+                        )
+                      ) {
+                        simpan(today, "Data hari ini");
+                      }
+                    }}
+                  >
+                    Simpan Data Hari Ini
+                  </Button>
+                  <p className="text-center text-[0.7rem] text-gray-500 dark:text-gray-400">
+                    Tombol ini selalu menyimpan data LIVE hari ini, bukan
+                    tanggal arsip yang sedang dilihat.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+              <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                  Simpan untuk Tanggal Tertentu
+                </h2>
+              </div>
+              <div className="space-y-3 p-4">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Menyimpan data LIVE saat ini sebagai tanggal pilihan
+                  (misalnya tanggal terlewat).
+                </p>
+                <input
+                  type="date"
+                  max={today}
+                  value={tanggalSimpan}
+                  onChange={(event) => setTanggalSimpan(event.target.value)}
+                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                />
+                <Button
+                  className="w-full"
+                  variant="outline"
+                  disabled={saving || !tanggalSimpan || tanggalSimpan > today}
+                  onClick={() =>
+                    simpan(tanggalSimpan, `Data ${formatShort(tanggalSimpan)}`)
+                  }
+                >
+                  Simpan untuk Tanggal Ini
+                </Button>
+                <p className="text-[0.7rem] text-gray-500 dark:text-gray-400">
+                  Tanggal tidak boleh melebihi hari ini.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

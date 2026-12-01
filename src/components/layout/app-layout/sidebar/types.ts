@@ -1,6 +1,10 @@
 import React from "react";
 
-export type MenuType = "main" | "support" | "others";
+export type MenuType =
+  | "operasional"
+  | "dataMaster"
+  | "laporan"
+  | "pengaturan";
 
 export interface SubItem {
   key: string;

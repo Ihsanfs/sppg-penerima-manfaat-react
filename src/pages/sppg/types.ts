@@ -145,6 +145,15 @@ export type PublicDashboardData = {
   rekap: RekapItem[];
 };
 
+export type DashboardReportRow = {
+  id: number;
+  tanggal: string;
+  total: number;
+  sumber: string;
+  saved_at: string | null;
+  saved_by_name?: string | null;
+};
+
 export type AdminDashboardData = {
   snapshot: Snapshot;
   gender: { L: number; P: number };
@@ -154,8 +163,12 @@ export type AdminDashboardData = {
     lembaga: number;
     kategori: number;
     laporan: number;
+    sekolah: number;
+    posyandu: number;
   };
-  recent: AuditLog[];
+  todayReport: DailyReport | null;
+  recentReports: DashboardReportRow[];
+  recent: DashboardReportRow[];
   rekap: RekapItem[];
 };
 
@@ -191,4 +204,131 @@ export type Paginated<T> = {
   total: number;
   page: number;
   limit: number;
+};
+
+export type DataPenerimaManfaatData = {
+  profile: Record<string, unknown> | null;
+  tanggal: string;
+  bulan: string;
+  isToday: boolean;
+  noData: boolean;
+  fallbackDate: string | null;
+  savedToday: DailyReport | null;
+  report: DailyReport | null;
+  snapshot: Snapshot;
+  gender: { laki: number; perempuan: number };
+  calendar: { bulan: string; dates: string[] };
+};
+
+export type ServiceSchedule = {
+  id: number;
+  institution_id: number;
+  institution_nama?: string | null;
+  institution_tipe?: string | null;
+  tipe: "libur_penuh" | "libur_sebagian";
+  tanggal_libur: string;
+  tanggal_aktif: string;
+  kelas_libur: string[] | number[] | null;
+  alasan: string | null;
+  status: "terjadwal" | "diproses" | "selesai" | "dibatalkan";
+  affected_beneficiary_ids: number[] | null;
+  processed_at: string | null;
+  restored_at: string | null;
+};
+
+export type ServiceScheduleOptions = {
+  institutions: Array<{
+    id: number;
+    nama: string;
+    tipe: string;
+    jenjang: string | null;
+  }>;
+  kelas: number[];
+};
+
+export type WeeklyDay = {
+  tanggal: string;
+  hari: string;
+  status: string;
+  sumber: string | null;
+  total: number | null;
+  report_id: number | null;
+};
+
+export type WeeklyWorkday = {
+  tanggal: string;
+  hari: string;
+  status: string;
+  sumber: string;
+  total: number;
+  perubahan: number | null;
+};
+
+export type WeeklyReport = {
+  minggu: string;
+  akhirMinggu: string;
+  days: WeeklyDay[];
+  workdays: WeeklyWorkday[];
+  sudahUpdate: number;
+  otomatis: number;
+  rataRata: number;
+};
+
+export type BeneficiaryHistoryRow = {
+  id: number;
+  beneficiary_id: number | null;
+  user_id: number | null;
+  user_name?: string | null;
+  aksi: string;
+  beneficiary_nama: string;
+  institution_nama: string | null;
+  kategori: string | null;
+  tanggal: string;
+  hari: string | null;
+  alasan: string | null;
+  perubahan: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type SppgUserRow = {
+  id: number;
+  name: string;
+  email: string;
+  roles: string[] | null;
+  created_at: string;
+};
+
+export type RoleOption = { id: number; name: string };
+
+export type SppgProfileData = {
+  id: number;
+  nama: string;
+  alamat: string | null;
+  kecamatan: string | null;
+  kabupaten: string | null;
+  provinsi: string | null;
+  telepon: string | null;
+  email: string | null;
+  kepala_sppg: string | null;
+  logo: string | null;
+  latitude: string | number | null;
+  longitude: string | number | null;
+  updated_at?: string;
+};
+
+export type ImportResult = {
+  dibuat: number;
+  duplikat: number;
+  gagal: number;
+  total: number;
+  errors: Array<{ baris: number; pesan: string }>;
+};
+
+export type ManualBookData = {
+  profile: Record<string, unknown> | null;
+  jumlahPenerima: number;
+  jumlahPenerimaAktif: number;
+  jumlahLembaga: number;
+  jumlahLaporan: number;
+  jumlahRiwayat: number;
 };

@@ -1,16 +1,17 @@
 import { Sidebar, SidebarContent, useSidebar } from "@/components/ui/sidebar";
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { navItems, othersItems, supportItems } from "./data";
+import { laporanItems, dataMasterItems, operasionalItems, pengaturanItems } from "./data";
 import AppSidebarHeader from "./sidebar-header";
 import SidebarNavGroup from "./sidebar-nav-group";
 import SidebarWidget from "./sidebar-widget";
 import type { MenuType, NavItem } from "./types";
 
 const menuSections: { type: MenuType; labelKey: string; items: NavItem[] }[] = [
-  { type: "main", labelKey: "groups.menu", items: navItems },
-  { type: "support", labelKey: "groups.support", items: supportItems },
-  { type: "others", labelKey: "groups.others", items: othersItems },
+  { type: "operasional", labelKey: "groups.operasional", items: operasionalItems },
+  { type: "dataMaster", labelKey: "groups.dataMaster", items: dataMasterItems },
+  { type: "laporan", labelKey: "groups.laporan", items: laporanItems },
+  { type: "pengaturan", labelKey: "groups.pengaturan", items: pengaturanItems },
 ];
 
 const findMatchingSubmenu = (path: string) => {

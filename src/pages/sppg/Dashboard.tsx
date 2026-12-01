@@ -5,52 +5,117 @@ import {
   PageHeading,
   StatCard,
 } from "@/components/sppg/common";
-import DataTable, { createSppgColumnHelper } from "@/components/sppg/data-table";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { AdminDashboardData, AuditLog } from "@/pages/sppg/types";
+import type {
+  AdminDashboardData,
+  DashboardReportRow,
+} from "@/pages/sppg/types";
 import { Link } from "react-router";
 import { useEffect, useState } from "react";
 
-const helper = createSppgColumnHelper<AuditLog>();
+const CHART_COLORS = [
+  "#10b981",
+  "#3b82f6",
+  "#f59e0b",
+  "#8b5cf6",
+  "#ef4444",
+  "#06b6d4",
+  "#ec4899",
+  "#84cc16",
+  "#6366f1",
+];
 
-const auditColumns = helper.columns([
-  helper.accessor("aksi", {
-    id: "aksi",
-    header: "Aksi",
-    cell: (info) => (
-      <Badge size="sm" variant="light" color="primary">
-        {String(info.getValue())}
-      </Badge>
-    ),
-  }),
-  helper.accessor("user_name", {
-    id: "user_name",
-    header: "Petugas",
-    cell: (info) => info.getValue() || "-",
-  }),
-  helper.accessor("tanggal_data", {
-    id: "tanggal_data",
-    header: "Tanggal data",
-    cell: (info) => String(info.getValue() ?? "-"),
-  }),
-  helper.accessor("total_sebelum", {
-    id: "total_sebelum",
-    header: "Sebelum",
-    cell: (info) => Number(info.getValue() ?? 0),
-  }),
-  helper.accessor("total_sesudah", {
-    id: "total_sesudah",
-    header: "Sesudah",
-    cell: (info) => Number(info.getValue() ?? 0),
-  }),
-  helper.accessor("selisih", {
-    id: "selisih",
-    header: "Selisih",
-    cell: (info) => Number(info.getValue() ?? 0),
-  }),
-]);
+function formatDate(value: string) {
+  return new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString(
+    "id-ID",
+    { day: "numeric", month: "short", year: "numeric" },
+  );
+}
+
+function hariOf(value: string) {
+  return new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString(
+    "id-ID",
+    { weekday: "long" },
+  );
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return "-";
+  return new Date(value).toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function Donut({ data }: { data: { label: string; nilai: number }[] }) {
+  const total = data.reduce((sum, item) => sum + item.nilai, 0);
+  let offset = 0;
+  return (
+    <div>
+      <div className="relative mx-auto size-52">
+        <svg viewBox="0 0 42 42" className="size-full -rotate-90">
+          <circle
+            cx="21"
+            cy="21"
+            r="15.9155"
+            fill="transparent"
+            stroke="#e5e7eb"
+            strokeWidth="6"
+          />
+          {data.map((item, index) => {
+            const percent = total === 0 ? 0 : (item.nilai / total) * 100;
+            const dash = `${percent} ${100 - percent}`;
+            const element = (
+              <circle
+                key={item.label}
+                cx="21"
+                cy="21"
+                r="15.9155"
+                fill="transparent"
+                stroke={CHART_COLORS[index % CHART_COLORS.length]}
+                strokeWidth="6"
+                strokeDasharray={dash}
+                strokeDashoffset={-offset}
+              />
+            );
+            offset += percent;
+            return element;
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-3xl font-extrabold text-gray-800 dark:text-white/90">
+            {total}
+          </span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            Total PM
+          </span>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-2">
+        {data.map((item, index) => (
+          <div key={item.label} className="flex items-center gap-2 text-xs">
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor: CHART_COLORS[index % CHART_COLORS.length],
+              }}
+            />
+            <span className="flex-1 truncate text-gray-600 dark:text-gray-300">
+              {item.label}
+            </span>
+            <span className="font-semibold text-gray-800 dark:text-white/90">
+              {item.nilai}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -71,7 +136,8 @@ export default function Dashboard() {
     };
   }, []);
 
-  const maxRekap = Math.max(1, ...(data?.rekap.map((item) => item.nilai) ?? [1]));
+  const reports: DashboardReportRow[] = data?.recentReports ?? data?.recent ?? [];
+  const today = data?.todayReport ?? null;
 
   return (
     <div>
@@ -91,112 +157,187 @@ export default function Dashboard() {
 
       {data && (
         <div className="space-y-6">
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Penerima aktif" value={data.counts.aktif} hint="Status aktif" />
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
-              label="Lembaga"
-              value={data.counts.lembaga}
-              hint="Sekolah dan posyandu aktif"
+              label="Total Penerima Manfaat"
+              value={data.counts.aktif}
+              hint="Status aktif"
+            />
+            <StatCard
+              label="Laki-laki"
+              value={data.gender.L}
+              hint="Penerima aktif"
               accent="blue"
             />
             <StatCard
-              label="Kategori"
-              value={data.counts.kategori}
-              hint="Kategori aktif"
+              label="Perempuan"
+              value={data.gender.P}
+              hint="Penerima aktif"
               accent="amber"
             />
             <StatCard
-              label="Laporan harian"
-              value={data.counts.laporan}
-              hint="Snapshot tersimpan"
+              label="Sekolah"
+              value={data.counts.sekolah}
+              hint="Lembaga aktif"
               accent="green"
+            />
+            <StatCard
+              label="Posyandu"
+              value={data.counts.posyandu}
+              hint="Lembaga aktif"
+              accent="green"
+            />
+            <StatCard
+              label="Status Hari Ini"
+              value={today ? today.total : "Belum disimpan"}
+              hint={
+                today
+                  ? `${
+                      today.sumber === "manual" ? "Manual" : "Otomatis"
+                    } · ${formatDateTime(today.saved_at)}`
+                  : "Belum ada laporan hari ini"
+              }
+              accent={today ? "brand" : "amber"}
             />
           </section>
 
           <section className="grid gap-6 xl:grid-cols-3">
             <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3 xl:col-span-2">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-                Rekap Kategori
+                Riwayat Simpan Terbaru
               </h3>
-              <div className="mt-6 grid gap-4 md:grid-cols-2">
-                {data.rekap.map((item) => (
-                  <div key={item.kode}>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600 dark:text-gray-300">
-                        {item.label}
-                      </span>
-                      <span className="font-semibold text-gray-800 dark:text-white/90">
-                        {item.nilai}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                      <div
-                        className="h-full rounded-full bg-brand-500"
-                        style={{ width: `${(item.nilai / maxRekap) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                6 laporan harian terakhir yang tersimpan.
+              </p>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-left text-xs font-semibold text-gray-500 uppercase dark:border-gray-800 dark:text-gray-400">
+                      <th className="px-2 py-2">Tanggal</th>
+                      <th className="px-2 py-2 text-right">Total PM</th>
+                      <th className="px-2 py-2">Sumber</th>
+                      <th className="px-2 py-2">Disimpan</th>
+                      <th className="px-2 py-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-2 py-8 text-center text-gray-500 dark:text-gray-400"
+                        >
+                          Belum ada laporan tersimpan.
+                        </td>
+                      </tr>
+                    )}
+                    {reports.map((report) => (
+                      <tr
+                        key={report.id}
+                        className="border-b border-gray-100 last:border-0 dark:border-gray-800"
+                      >
+                        <td className="px-2 py-2.5">
+                          <p className="font-medium text-gray-800 dark:text-white/90">
+                            {formatDate(report.tanggal)}
+                          </p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                            {hariOf(report.tanggal)}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2.5 text-right font-bold text-gray-800 dark:text-white/90">
+                          {report.total}
+                        </td>
+                        <td className="px-2 py-2.5">
+                          <Badge
+                            size="sm"
+                            variant="light"
+                            color={report.sumber === "manual" ? "success" : "gray"}
+                          >
+                            {report.sumber === "manual" ? "Manual" : "Otomatis"}
+                          </Badge>
+                        </td>
+                        <td className="px-2 py-2.5 text-xs text-gray-500 dark:text-gray-400">
+                          {formatDateTime(report.saved_at)}
+                          {report.saved_by_name
+                            ? ` · ${report.saved_by_name}`
+                            : ""}
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            nativeButton={false}
+                            render={<Link to="/admin/reports" />}
+                          >
+                            Lihat
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
 
             <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-                Komposisi Gender
+                Komposisi Penerima Manfaat
               </h3>
-              <div className="mt-6 space-y-5">
-                <div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600 dark:text-gray-300">Laki-laki</span>
-                    <span className="font-semibold">{data.gender.L}</span>
-                  </div>
-                  <div className="mt-2 h-2 rounded-full bg-gray-100 dark:bg-gray-800">
-                    <div
-                      className="h-full rounded-full bg-blue-500"
-                      style={{
-                        width: `${(data.gender.L / Math.max(1, data.snapshot.total)) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600 dark:text-gray-300">Perempuan</span>
-                    <span className="font-semibold">{data.gender.P}</span>
-                  </div>
-                  <div className="mt-2 h-2 rounded-full bg-gray-100 dark:bg-gray-800">
-                    <div
-                      className="h-full rounded-full bg-pink-500"
-                      style={{
-                        width: `${(data.gender.P / Math.max(1, data.snapshot.total)) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="mt-8 grid grid-cols-2 gap-3">
-                <Button size="sm" nativeButton={false} render={<Link to="/admin/beneficiaries" />}>
-                  Penerima
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  nativeButton={false} render={<Link to="/admin/reports" />}
-                >
-                  Laporan
-                </Button>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                9 kelompok rekap tetap.
+              </p>
+              <div className="mt-5">
+                <Donut data={data.rekap} />
               </div>
             </div>
           </section>
 
-          <DataTable
-            title="Aktivitas Terbaru"
-            description="Riwayat penyimpanan snapshot dan perubahan data."
-            data={data.recent}
-            columns={auditColumns}
-            searchPlaceholder="Cari aktivitas..."
-            pageSize={6}
-          />
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Link
+              to="/admin/data-penerima-manfaat"
+              className="rounded-2xl border border-gray-200 bg-white p-4 transition-colors hover:border-brand-300 dark:border-gray-800 dark:bg-white/3"
+            >
+              <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Data Penerima Manfaat
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Snapshot harian dan arsip kalender.
+              </p>
+            </Link>
+            <Link
+              to="/admin/laporan-mingguan"
+              className="rounded-2xl border border-gray-200 bg-white p-4 transition-colors hover:border-brand-300 dark:border-gray-800 dark:bg-white/3"
+            >
+              <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Laporan Mingguan
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Rekap Senin–Jumat dan 20 hari kerja.
+              </p>
+            </Link>
+            <Link
+              to="/admin/gis"
+              className="rounded-2xl border border-gray-200 bg-white p-4 transition-colors hover:border-brand-300 dark:border-gray-800 dark:bg-white/3"
+            >
+              <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Peta &amp; Distribusi
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Jalur dan jarak pengantaran.
+              </p>
+            </Link>
+            <Link
+              to="/admin/impor-ekspor"
+              className="rounded-2xl border border-gray-200 bg-white p-4 transition-colors hover:border-brand-300 dark:border-gray-800 dark:bg-white/3"
+            >
+              <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Impor &amp; Ekspor
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Template dan data master CSV.
+              </p>
+            </Link>
+          </section>
         </div>
       )}
     </div>

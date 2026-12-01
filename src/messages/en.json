@@ -13,9 +13,10 @@
   },
   "sidebar": {
     "groups": {
-      "menu": "Menu SPPG",
-      "support": "Support",
-      "others": "Others"
+      "operasional": "Operasional",
+      "dataMaster": "Data Master",
+      "laporan": "Laporan",
+      "pengaturan": "Pengaturan"
     },
     "badges": {
       "new": "new",
@@ -23,11 +24,20 @@
     },
     "items": {
       "dashboard": "Ringkasan",
+      "dataPenerimaManfaat": "Data Penerima Manfaat",
       "beneficiaries": "Penerima Manfaat",
       "institutions": "Lembaga",
       "categories": "Kategori",
       "reports": "Laporan Harian",
-      "gis": "GIS Lembaga",
+      "serviceSchedules": "Jadwal Libur Layanan",
+      "gis": "Peta & Distribusi SPPG",
+      "laporanMingguan": "Laporan Mingguan",
+      "auditLogs": "Log Audit",
+      "beneficiaryHistory": "Riwayat Perubahan",
+      "imporEkspor": "Impor & Ekspor",
+      "sppgProfile": "Profil SPPG",
+      "users": "Pengguna",
+      "manualBook": "Manual Book",
       "publicDashboard": "Dashboard Publik",
       "ecommerceHome": "Ecommerce",
       "analytics": "Analytics",
