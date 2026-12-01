@@ -129,7 +129,7 @@ function ImportCard({
               {file ? file.name : "Klik untuk memilih file CSV"}
             </span>
             <span className="text-xs text-gray-500 dark:text-gray-400">
-              Maksimal 10 MB. Baris kosong dilewati.
+              Maksimal 2 MB. Baris kosong dilewati.
             </span>
             <input
               ref={inputRef}

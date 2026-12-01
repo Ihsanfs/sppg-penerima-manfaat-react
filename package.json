@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "Aplikasi penerima manfaat SPPG Samarang berbasis TailAdmin React Template dengan API Express dan PostgreSQL Supabase.",
+  "description": "Aplikasi penerima manfaat SPPG Samarang dengan React, API Express, dan PostgreSQL Supabase.",
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,green \"npm:server\" \"npm:client\"",
     "client": "vite --host 0.0.0.0",

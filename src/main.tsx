@@ -1,4 +1,5 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
+import ErrorBoundary from "@/components/shared/error-boundary";
 import { ThemeProvider } from "@/contexts";
 import { I18nProvider } from "@/i18n";
 import { StrictMode } from "react";
@@ -15,7 +16,9 @@ createRoot(document.getElementById("root")!).render(
         <HelmetProvider>
           <I18nProvider>
             <TooltipProvider>
-              <App />
+              <ErrorBoundary>
+                <App />
+              </ErrorBoundary>
             </TooltipProvider>
           </I18nProvider>
         </HelmetProvider>

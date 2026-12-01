@@ -17,27 +17,113 @@ import {
 dotenv.config();
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
 const PORT = Number(process.env.API_PORT || 3001);
 
 // Vercel serverless: export app handler
 export default app;
-const JWT_SECRET = process.env.JWT_SECRET || 'sppg-dev-secret-ganti-di-produksi';
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  (process.env.VERCEL === '1' ? '' : 'sppg-dev-secret-ganti-di-produksi');
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET wajib diatur pada environment production.');
+}
 
-app.use(cors());
+const ALLOWED_ORIGINS = (
+  process.env.CORS_ORIGINS ||
+  [
+    'https://sppg-penerima-manfaat-react.vercel.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ].join(',')
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: false,
+    maxAge: 86400,
+  }),
+);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.VERCEL === '1') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
 app.use(express.json({ limit: '2mb' }));
+
+function createRateLimiter({ windowMs, max, key }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    if (hits.size > 5000) {
+      for (const [entryKey, entry] of hits) {
+        if (entry.reset <= now) hits.delete(entryKey);
+      }
+    }
+    const entryKey = key(req);
+    const current = hits.get(entryKey);
+    if (!current || current.reset <= now) {
+      hits.set(entryKey, { count: 1, reset: now + windowMs });
+      return next();
+    }
+    current.count += 1;
+    if (current.count > max) {
+      res.setHeader('Retry-After', String(Math.ceil((current.reset - now) / 1000)));
+      return res.status(429).json({ message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.' });
+    }
+    return next();
+  };
+}
+
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  key: (req) => req.ip,
+});
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  key: (req) => `${req.ip}|${String(req.body?.email || '').toLowerCase()}`,
+});
+
+app.use('/api', apiLimiter);
 
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 function auth(req, res, next) {
   const header = req.headers.authorization || '';
+  const queryTokenAllowed = /^\/api\/(export|template)(\/|\?|$)/.test(req.originalUrl);
   const token = header.startsWith('Bearer ')
     ? header.slice(7)
-    : req.query?.token
+    : queryTokenAllowed && req.query?.token
       ? String(req.query.token)
       : null;
   if (!token) return res.status(401).json({ message: 'Belum login.' });
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     next();
   } catch {
     return res.status(401).json({ message: 'Sesi berakhir. Silakan login lagi.' });
@@ -145,21 +231,26 @@ app.get('/api/public/dashboard', asyncRoute(async (_req, res) => {
 /* AUTH                                                                 */
 /* ------------------------------------------------------------------ */
 
-app.post('/api/auth/login', asyncRoute(async (req, res) => {
-  const { email, password } = req.body || {};
+app.post('/api/auth/login', loginLimiter, asyncRoute(async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password.length > 200) {
+    return res.status(422).json({ message: 'Email atau password tidak valid.' });
+  }
+
   const user = await one('SELECT id, name, email, password FROM users WHERE lower(email) = lower($1) LIMIT 1', [
-    String(email || ''),
+    email,
   ]);
 
   const hash = user?.password?.startsWith('$2y$')
     ? '$2a$' + user.password.slice(4)
     : user?.password;
-  if (!user || !hash || !bcrypt.compareSync(String(password || ''), hash)) {
+  if (!user || !hash || !bcrypt.compareSync(password, hash)) {
     return res.status(401).json({ message: 'Email atau password salah.' });
   }
 
   const payload = { id: Number(user.id), name: user.name, email: user.email };
-  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
   return res.json({ token, user: payload });
 }));
 
@@ -1297,6 +1388,28 @@ app.get('/api/beneficiary-history', auth, asyncRoute(async (req, res) => {
 
 const ROLE_MODEL = 'App\\Models\\User';
 
+async function isAdminUser(userId) {
+  const row = await one(
+    `SELECT 1 FROM model_has_roles mhr
+     JOIN roles r ON r.id = mhr.role_id
+     WHERE mhr.model_id = $1 AND mhr.model_type = $2 AND r.name = 'admin'
+     LIMIT 1`,
+    [userId, ROLE_MODEL],
+  );
+  return Boolean(row);
+}
+
+async function requireAdmin(req, res, next) {
+  try {
+    if (!req.user?.id || !(await isAdminUser(req.user.id))) {
+      return res.status(403).json({ message: 'Akses ditolak. Hanya admin yang diizinkan.' });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function syncUserRoles(userId, roleNames) {
   await query(
     `DELETE FROM model_has_roles WHERE model_type = $1 AND model_id = $2`,
@@ -1331,12 +1444,12 @@ async function userWithRoles(userId) {
   );
 }
 
-app.get('/api/roles', auth, asyncRoute(async (_req, res) => {
+app.get('/api/roles', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const data = await many('SELECT id, name FROM roles ORDER BY id');
   res.json({ data });
 }));
 
-app.get('/api/users', auth, asyncRoute(async (_req, res) => {
+app.get('/api/users', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const data = await many(
     `SELECT u.id, u.name, u.email, u.created_at,
        COALESCE(json_agg(r.name) FILTER (WHERE r.name IS NOT NULL), '[]'::json) AS roles
@@ -1350,15 +1463,23 @@ app.get('/api/users', auth, asyncRoute(async (_req, res) => {
   res.json({ data });
 }));
 
-app.post('/api/users', auth, asyncRoute(async (req, res) => {
+app.post('/api/users', auth, requireAdmin, asyncRoute(async (req, res) => {
   const body = req.body || {};
   const name = clean(body.name);
   const email = clean(body.email);
   const password = String(body.password || '');
   if (!name) return res.status(422).json({ message: 'Nama wajib diisi.' });
-  if (!email) return res.status(422).json({ message: 'Email wajib diisi.' });
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
+    return res.status(422).json({ message: 'Email tidak valid.' });
+  }
+  if (String(name).length > 120 || String(email).length > 190) {
+    return res.status(422).json({ message: 'Nama atau email terlalu panjang.' });
+  }
   if (password.length < 6) {
     return res.status(422).json({ message: 'Kata sandi minimal 6 karakter.' });
+  }
+  if (password.length > 200) {
+    return res.status(422).json({ message: 'Kata sandi terlalu panjang.' });
   }
 
   const exists = await one('SELECT id FROM users WHERE lower(email) = lower($1)', [
@@ -1376,7 +1497,7 @@ app.post('/api/users', auth, asyncRoute(async (req, res) => {
   res.status(201).json(await userWithRoles(row.id));
 }));
 
-app.put('/api/users/:id', auth, asyncRoute(async (req, res) => {
+app.put('/api/users/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   const before = await one('SELECT id FROM users WHERE id = $1', [id]);
   if (!before) return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
@@ -1385,7 +1506,12 @@ app.put('/api/users/:id', auth, asyncRoute(async (req, res) => {
   const name = clean(body.name);
   const email = clean(body.email);
   if (!name) return res.status(422).json({ message: 'Nama wajib diisi.' });
-  if (!email) return res.status(422).json({ message: 'Email wajib diisi.' });
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
+    return res.status(422).json({ message: 'Email tidak valid.' });
+  }
+  if (String(name).length > 120 || String(email).length > 190) {
+    return res.status(422).json({ message: 'Nama atau email terlalu panjang.' });
+  }
 
   const exists = await one(
     'SELECT id FROM users WHERE lower(email) = lower($1) AND id <> $2',
@@ -1394,6 +1520,20 @@ app.put('/api/users/:id', auth, asyncRoute(async (req, res) => {
   if (exists) return res.status(422).json({ message: 'Email sudah digunakan.' });
 
   const password = String(body.password || '');
+  if (password && password.length < 6) {
+    return res.status(422).json({ message: 'Kata sandi minimal 6 karakter.' });
+  }
+  if (password.length > 200) {
+    return res.status(422).json({ message: 'Kata sandi terlalu panjang.' });
+  }
+
+  if (
+    id === Number(req.user?.id) &&
+    Array.isArray(body.roles) &&
+    !body.roles.includes('admin')
+  ) {
+    return res.status(422).json({ message: 'Tidak dapat mencabut peran admin akun sendiri.' });
+  }
   if (password) {
     const hash = bcrypt.hashSync(password, 10);
     await query(
@@ -1411,7 +1551,7 @@ app.put('/api/users/:id', auth, asyncRoute(async (req, res) => {
   res.json(await userWithRoles(id));
 }));
 
-app.delete('/api/users/:id', auth, asyncRoute(async (req, res) => {
+app.delete('/api/users/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   if (id === Number(req.user?.id)) {
     return res.status(422).json({ message: 'Tidak dapat menghapus akun sendiri.' });
@@ -1432,7 +1572,7 @@ app.get('/api/sppg-profile', auth, asyncRoute(async (_req, res) => {
   res.json({ data: await getCurrentProfile() });
 }));
 
-app.put('/api/sppg-profile', auth, asyncRoute(async (req, res) => {
+app.put('/api/sppg-profile', auth, requireAdmin, asyncRoute(async (req, res) => {
   const profile = await getCurrentProfile();
   if (!profile) return res.status(404).json({ message: 'Profil SPPG belum ada.' });
 
@@ -2058,10 +2198,17 @@ app.get('/api/manual-book', auth, asyncRoute(async (_req, res) => {
 
 app.use((err, _req, res, _next) => {
   console.error('[api]', err);
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Ukuran data terlalu besar.' });
+  }
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ message: 'Format JSON tidak valid.' });
+  }
   if (err.code === '23503') return res.status(400).json({ message: 'Data masih digunakan oleh data lain.' });
   if (err.code === '23505') return res.status(400).json({ message: 'Data sudah ada (duplikat).' });
   if (err.code === '23514') return res.status(400).json({ message: 'Nilai tidak sesuai format yang diizinkan database.' });
-  res.status(500).json({ message: err.message || 'Terjadi kesalahan server.' });
+  if (err.code === '22P02') return res.status(400).json({ message: 'Format data tidak valid.' });
+  return res.status(500).json({ message: 'Terjadi kesalahan pada server.' });
 });
 
 // Only listen when running locally (not on Vercel serverless)

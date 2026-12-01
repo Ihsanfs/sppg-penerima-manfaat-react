@@ -130,11 +130,6 @@
       "variants03": "المتغير 03",
       "variants04": "المتغير 04",
       "variants05": "المتغير 05"
-    },
-    "widget": {
-      "title": "لوحة التحكم رقم 1 بـ Tailwind CSS",
-      "description": "قالب الإدارة الرائد بـ Tailwind CSS مع أكثر من 500 مكون وصفحة واجهة مستخدم.",
-      "purchaseNow": "اشتر الآن"
     }
   },
   "header": {

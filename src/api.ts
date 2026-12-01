@@ -60,21 +60,53 @@ export function setStoredUser(user: SppgUser): void {
 type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
+  timeoutMs?: number;
 };
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`/api${path}`, {
-    method: options.method || "GET",
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  const controller = new AbortController();
+  const timeout = window.setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? 20000,
+  );
+
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: options.method || "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: controller.signal,
+      credentials: "same-origin",
+    });
+  } catch (error) {
+    const aborted = error instanceof DOMException && error.name === "AbortError";
+    throw new Error(
+      aborted
+        ? "Permintaan melebihi batas waktu. Silakan coba lagi."
+        : "Tidak dapat terhubung ke server. Periksa koneksi internet Anda.",
+    );
+  } finally {
+    window.clearTimeout(timeout);
+  }
 
   if (response.status === 401 && path !== "/auth/login") {
     clearToken();
+    try {
+      sessionStorage.setItem(
+        "sppg_flash",
+        "Sesi Anda berakhir. Silakan login kembali.",
+      );
+    } catch {
+      // sessionStorage bisa tidak tersedia pada mode privasi.
+    }
     if (window.location.pathname.startsWith("/admin")) {
       window.location.href = "/login";
     }
@@ -85,7 +117,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const message =
       typeof data.message === "string"
         ? data.message
-        : `Permintaan gagal (${response.status})`;
+        : response.status === 403
+          ? "Anda tidak memiliki akses untuk tindakan ini."
+          : `Permintaan gagal (${response.status})`;
     throw new Error(message);
   }
   return data as T;
@@ -93,8 +127,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export function downloadUrl(path: string): string {
   const token = getToken();
+  if (!token) return `/api${path}`;
   const separator = path.includes("?") ? "&" : "?";
-  return `/api${path}${separator}token=${encodeURIComponent(token ?? "")}`;
+  return `/api${path}${separator}token=${encodeURIComponent(token)}`;
 }
 
 export const api = {

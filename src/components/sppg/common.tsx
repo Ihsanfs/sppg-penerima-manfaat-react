@@ -70,17 +70,22 @@ export function AlertBanner({
   variant = "error",
 }: {
   message: string | null;
-  variant?: "error" | "success";
+  variant?: "error" | "success" | "info" | "warning";
 }) {
   if (!message) return null;
+  const styles = {
+    error:
+      "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300",
+    success:
+      "border-green-200 bg-green-50 text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300",
+    info: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300",
+    warning:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300",
+  };
   return (
     <div
-      className={cn(
-        "mb-5 rounded-xl border px-4 py-3 text-sm",
-        variant === "error"
-          ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
-          : "border-green-200 bg-green-50 text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300",
-      )}
+      role="alert"
+      className={cn("mb-5 rounded-xl border px-4 py-3 text-sm", styles[variant])}
     >
       {message}
     </div>

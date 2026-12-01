@@ -36,7 +36,7 @@ import {
 } from "@tanstack/react-table";
 import { type ReactNode, useEffect, useState } from "react";
 
-// Fitur TanStack Table v9 sesuai pola TailAdmin: filter global, sorting, pagination.
+// Fitur TanStack Table v9: filter global, sorting, dan pagination.
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
   globalFilteringFeature,

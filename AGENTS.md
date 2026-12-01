@@ -1,6 +1,6 @@
-# AGENTS.md — TailAdmin React
+# AGENTS.md — SPPG Samarang
 
-React 19 admin dashboard template: Vite 8 · TypeScript ~6 · Tailwind CSS v4 · React Router 8 · Base UI · react-i18next. Client-only SPA with no backend, auth, or global store.
+Aplikasi penerima manfaat SPPG Samarang: React 19 · Vite 8 · TypeScript · Tailwind CSS v4 · React Router 8 · Base UI · react-i18next · Express API · PostgreSQL Supabase. SPA dengan autentikasi JWT, dashboard admin, peta distribusi Leaflet, impor/ekspor CSV, serta laporan harian dan mingguan.
 
 ## Commands
 

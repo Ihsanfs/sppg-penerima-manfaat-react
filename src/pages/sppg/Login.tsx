@@ -12,9 +12,21 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice] = useState(() => {
+    try {
+      return sessionStorage.getItem("sppg_flash");
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    try {
+      sessionStorage.removeItem("sppg_flash");
+    } catch {
+      // abaikan bila sessionStorage tidak tersedia
+    }
     if (getToken()) navigate("/admin", { replace: true });
   }, [navigate]);
 
@@ -80,6 +92,7 @@ export default function Login() {
             </p>
 
             <div className="mt-6">
+              <AlertBanner message={notice} variant="info" />
               <AlertBanner message={error} />
             </div>
 
@@ -116,10 +129,6 @@ export default function Login() {
                 {loading ? "Memeriksa..." : "Masuk"}
               </Button>
             </form>
-
-            <p className="mt-6 rounded-xl bg-gray-50 px-4 py-3 text-xs text-gray-500 dark:bg-white/5 dark:text-gray-400">
-              Akun contoh: <strong>admin@sppg.test</strong> / <strong>password</strong>
-            </p>
           </div>
         </div>
       </div>
