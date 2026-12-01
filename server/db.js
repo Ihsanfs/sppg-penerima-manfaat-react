@@ -12,7 +12,7 @@ export const pool = new Pool({
   user: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD,
   ssl: process.env.DB_SSLMODE === 'require' ? { rejectUnauthorized: false } : undefined,
-  max: 10,
+  max: process.env.VERCEL === '1' ? 1 : 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 20000,
 });
