@@ -17,6 +17,9 @@ dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.API_PORT || 3001);
+
+// Vercel serverless: export app handler
+export default app;
 const JWT_SECRET = process.env.JWT_SECRET || 'sppg-dev-secret-ganti-di-produksi';
 
 app.use(cors());
@@ -641,6 +644,9 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ message: err.message || 'Terjadi kesalahan server.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`API SPPG berjalan di http://127.0.0.1:${PORT}`);
-});
+// Only listen when running locally (not on Vercel serverless)
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`API SPPG berjalan di http://127.0.0.1:${PORT}`);
+  });
+}
