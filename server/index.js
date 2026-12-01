@@ -296,7 +296,49 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
-  const b = normalizeBeneficiary(req.body);
+  const body = req.body || {};
+
+  if (body.input_mode === 'agregat') {
+    const b = normalizeBeneficiary({
+      ...body,
+      nama: 'placeholder',
+      jenis_kelamin: 'L',
+      nik: null,
+      nisn: null,
+      jurusan: null,
+    });
+    const error = validateBeneficiary(b);
+    if (error) return res.status(422).json({ message: error });
+
+    const institution = await one('SELECT nama FROM institutions WHERE id = $1', [b.institution_id]);
+    const jumlah = Math.min(10000, Math.max(1, Number(body.jumlah) || 100));
+    const kelasLabel = b.kelas ? ` (Kelas ${b.kelas})` : '';
+    const baseName = `Penerima Manfaat ${institution?.nama ?? ''}${kelasLabel}`;
+    const keterangan = b.keterangan || 'Diinput via rekapitulasi jumlah/agregat.';
+
+    const values = [
+      b.institution_id, null, null, null, 'L', b.kategori, b.kelas, null,
+      b.status || 'aktif', b.bulan, b.tahun, keterangan,
+    ];
+    const placeholders = BENEF_FIELDS.map((_, i) => `$${i + 1}`).join(', ');
+
+    for (let index = 1; index <= jumlah; index += 1) {
+      values[1] = `${baseName} #${index}`;
+      const row = await one(
+        `INSERT INTO beneficiaries (${BENEF_FIELDS.join(', ')}, created_at, updated_at)
+         VALUES (${placeholders}, NOW(), NOW()) RETURNING *`,
+        values,
+      );
+      await writeBeneficiaryHistory(
+        'dibuat', row, institution?.nama ?? null, req.user?.id,
+        clean(body.alasan) || 'Diinput via rekapitulasi jumlah/agregat.', row,
+      );
+    }
+
+    return res.status(201).json({ ok: true, created: jumlah });
+  }
+
+  const b = normalizeBeneficiary(body);
   const error = validateBeneficiary(b);
   if (error) return res.status(422).json({ message: error });
 
@@ -310,7 +352,7 @@ app.post('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
 
   await writeBeneficiaryHistory(
     'dibuat', row, await institutionName(row.institution_id), req.user?.id,
-    'Dibuat dari aplikasi React', row,
+    clean(body.alasan) || 'Dibuat dari aplikasi React', row,
   );
   res.status(201).json(row);
 }));
@@ -338,7 +380,7 @@ app.put('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
   for (const f of fields) if (String(before[f]) !== String(row[f])) perubahan[f] = { dari: before[f], ke: row[f] };
   await writeBeneficiaryHistory(
     'diperbarui', row, await institutionName(row.institution_id), req.user?.id,
-    'Diubah dari aplikasi React', perubahan,
+    clean(req.body?.alasan) || 'Diubah dari aplikasi React', perubahan,
   );
   res.json(row);
 }));
@@ -350,7 +392,8 @@ app.delete('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
 
   await writeBeneficiaryHistory(
     'dihapus', before, await institutionName(before.institution_id), req.user?.id,
-    'Dihapus dari aplikasi React', before,
+    clean(req.query.alasan) || clean(req.body?.alasan) || 'Dihapus dari aplikasi React',
+    before,
   );
   await query('DELETE FROM beneficiaries WHERE id = $1', [id]);
   res.json({ ok: true });

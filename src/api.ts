@@ -116,12 +116,19 @@ export const api = {
 
   beneficiaries: () =>
     api.get<Paginated<Beneficiary>>("/beneficiaries?limit=100"),
-  createBeneficiary: (body: Partial<Beneficiary>) =>
-    api.post<Beneficiary>("/beneficiaries", body),
-  updateBeneficiary: (id: number, body: Partial<Beneficiary>) =>
+  createBeneficiary: (
+    body: Partial<Beneficiary> & {
+      alasan?: string;
+      input_mode?: "individu" | "agregat";
+      jumlah?: number;
+    },
+  ) => api.post<Beneficiary | { ok: boolean; created: number }>("/beneficiaries", body),
+  updateBeneficiary: (id: number, body: Partial<Beneficiary> & { alasan?: string }) =>
     api.put<Beneficiary>(`/beneficiaries/${id}`, body),
-  deleteBeneficiary: (id: number) =>
-    api.delete<{ ok: boolean }>(`/beneficiaries/${id}`),
+  deleteBeneficiary: (id: number, alasan?: string) =>
+    api.delete<{ ok: boolean }>(
+      `/beneficiaries/${id}${alasan ? `?alasan=${encodeURIComponent(alasan)}` : ""}`,
+    ),
 
   institutions: () => api.get<{ data: Institution[] }>("/institutions"),
   createInstitution: (body: Partial<Institution>) =>
