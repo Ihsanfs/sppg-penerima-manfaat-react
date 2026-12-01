@@ -6,11 +6,13 @@ dotenv.config();
 const { Pool } = pg;
 
 export const pool = new Pool({
-  host: process.env.DB_HOST || 'db.mxuxyvqkowabydsscgth.supabase.co',
+  // Supabase pooler (IPv4) — host langsung db.<ref>.supabase.co hanya IPv6
+  // sehingga tidak bisa diakses dari Vercel serverless.
+  host: process.env.DB_HOST || 'aws-1-ap-southeast-1.pooler.supabase.com',
   port: Number(process.env.DB_PORT || 5432),
   database: process.env.DB_DATABASE || 'postgres',
-  user: process.env.DB_USERNAME || 'postgres',
-  password: process.env.DB_PASSWORD,
+  user: process.env.DB_USERNAME || 'postgres.mxuxyvqkowabydsscgth',
+  password: process.env.DB_PASSWORD || 'Malasiro@12',
   ssl: process.env.DB_SSLMODE === 'require' ? { rejectUnauthorized: false } : undefined,
   max: process.env.VERCEL === '1' ? 1 : 10,
   idleTimeoutMillis: 30000,
