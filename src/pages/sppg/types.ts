@@ -166,12 +166,24 @@ export type OptionsData = {
   institutions: { id: number; nama: string; tipe: string }[];
 };
 
+export type GisInstitution = Pick<
+  Institution,
+  'id' | 'nama' | 'tipe' | 'jenjang' | 'alamat' | 'latitude' | 'longitude'
+> & {
+  jumlah: number;
+  jenjang_label: string | null;
+  distance: number | null;
+};
+
 export type GisData = {
   profile: Record<string, unknown> | null;
-  institutions: (Pick<
-    Institution,
-    'id' | 'nama' | 'tipe' | 'jenjang' | 'alamat' | 'latitude' | 'longitude'
-  > & { jumlah: number })[];
+  institutions: GisInstitution[];
+  stats: {
+    totalInstitutions: number;
+    totalBeneficiaries: number;
+    maxDistance: number;
+    avgDistance: number;
+  };
 };
 
 export type Paginated<T> = {

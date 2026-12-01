@@ -612,6 +612,27 @@ app.post('/api/daily-reports/save', auth, asyncRoute(async (req, res) => {
 /* GIS + AUDIT                                                          */
 /* ------------------------------------------------------------------ */
 
+const JENJANG_LABEL = {
+  tk_paud: 'TK / PAUD',
+  sd: 'SD',
+  smp: 'SMP',
+  sma: 'SMA',
+  smk: 'SMK',
+  slb: 'SLB',
+  lainnya: 'Lainnya',
+};
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * Math.asin(Math.sqrt(a)) * R;
+}
+
 app.get('/api/gis', auth, asyncRoute(async (_req, res) => {
   const [profile, institutions] = await Promise.all([
     getCurrentProfile(),
@@ -619,11 +640,45 @@ app.get('/api/gis', auth, asyncRoute(async (_req, res) => {
       SELECT i.id, i.nama, i.tipe, i.jenjang, i.alamat, i.latitude, i.longitude,
         (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.institution_id = i.id AND b.status = 'aktif') AS jumlah
       FROM institutions i
-      WHERE i.is_active = true AND i.latitude IS NOT NULL AND i.longitude IS NOT NULL
+      WHERE i.is_active = true
       ORDER BY i.tipe, i.nama
     `),
   ]);
-  res.json({ profile, institutions });
+
+  const centerLat = profile?.latitude !== null && profile?.latitude !== undefined ? Number(profile.latitude) : null;
+  const centerLng = profile?.longitude !== null && profile?.longitude !== undefined ? Number(profile.longitude) : null;
+
+  const rows = institutions
+    .map((row) => {
+      const lat = row.latitude !== null ? Number(row.latitude) : null;
+      const lng = row.longitude !== null ? Number(row.longitude) : null;
+      const distance =
+        lat !== null && lng !== null && centerLat !== null && centerLng !== null
+          ? Math.round(haversineKm(centerLat, centerLng, lat, lng) * 100) / 100
+          : null;
+      return {
+        ...row,
+        latitude: lat,
+        longitude: lng,
+        jenjang_label: row.jenjang ? JENJANG_LABEL[row.jenjang] ?? row.jenjang : null,
+        distance,
+      };
+    })
+    .sort((a, b) => (a.distance ?? Number.MAX_SAFE_INTEGER) - (b.distance ?? Number.MAX_SAFE_INTEGER));
+
+  const distances = rows.map((row) => row.distance).filter((value) => value !== null);
+  res.json({
+    profile,
+    institutions: rows,
+    stats: {
+      totalInstitutions: rows.length,
+      totalBeneficiaries: rows.reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0),
+      maxDistance: distances.length ? Math.max(...distances) : 0,
+      avgDistance: distances.length
+        ? Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 100) / 100
+        : 0,
+    },
+  });
 }));
 
 app.get('/api/audit-logs', auth, asyncRoute(async (req, res) => {
