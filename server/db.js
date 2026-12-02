@@ -8,8 +8,15 @@ const { Pool } = pg;
 export const pool = new Pool({
   // Supabase pooler (IPv4) — host langsung db.<ref>.supabase.co hanya IPv6
   // sehingga tidak bisa diakses dari Vercel serverless.
+  // Port 6543 = transaction mode: koneksi server dilepas setelah tiap
+  // transaksi, dirancang untuk serverless. Session mode (5432) mengikat
+  // satu koneksi server per klien dan putus saat function Vercel membeku
+  // (penyebab error intermiten "Terjadi kesalahan pada server").
+  // Aman di sini: tanpa prepared statement bernama, SET sesi,
+  // LISTEN/NOTIFY, atau advisory lock; transaksi eksplisit (BEGIN/COMMIT)
+  // tetap mengunci satu koneksi server selama transaksi berjalan.
   host: process.env.DB_HOST || 'aws-1-ap-southeast-1.pooler.supabase.com',
-  port: Number(process.env.DB_PORT || 5432),
+  port: Number(process.env.DB_PORT || 6543),
   database: process.env.DB_DATABASE || 'postgres',
   user: process.env.DB_USERNAME || 'postgres.mxuxyvqkowabydsscgth',
   password: process.env.DB_PASSWORD || 'Malasiro@12',
