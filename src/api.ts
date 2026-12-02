@@ -162,6 +162,41 @@ export const api = {
     api.get<Paginated<Beneficiary>>(
       `/beneficiaries?institution_id=${institutionId}&page=${page}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     ),
+  // Memuat SELURUH baris yang cocok dengan filter/pencarian server-side
+  // (limit server maksimal 100/halaman, jadi halaman-halaman berikutnya
+  // diambil paralel setelah total diketahui dari halaman pertama).
+  beneficiariesList: async (params: {
+    q?: string;
+    status?: string;
+    kategori?: string;
+    jenis_kelamin?: string;
+    kelas?: string | number;
+  } = {}): Promise<Beneficiary[]> => {
+    const buildPath = (page: number) => {
+      const search = new URLSearchParams();
+      if (params.q) search.set("q", params.q);
+      if (params.status) search.set("status", params.status);
+      if (params.kategori) search.set("kategori", params.kategori);
+      if (params.jenis_kelamin) search.set("jenis_kelamin", params.jenis_kelamin);
+      if (params.kelas !== undefined && params.kelas !== "")
+        search.set("kelas", String(params.kelas));
+      search.set("page", String(page));
+      search.set("limit", "100");
+      return `/beneficiaries?${search.toString()}`;
+    };
+    const first = await api.get<Paginated<Beneficiary>>(buildPath(1));
+    const all = [...first.data];
+    const totalPages = Math.ceil((first.total || 0) / 100);
+    if (totalPages > 1) {
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, index) =>
+          api.get<Paginated<Beneficiary>>(buildPath(index + 2)),
+        ),
+      );
+      for (const page of rest) all.push(...page.data);
+    }
+    return all;
+  },
   createBeneficiary: (
     body: Partial<Beneficiary> & {
       alasan?: string;

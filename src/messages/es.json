@@ -1150,5 +1150,50 @@
         "cancel": "Cancelar"
       }
     }
+  },
+  "beneficiaries": {
+    "filters": {
+      "search": "Búsqueda",
+      "searchPlaceholder": "Buscar por nombre, NIK, NISN o institución...",
+      "kategori": "Categoría",
+      "jenisKelamin": "Sexo",
+      "kelas": "Clase",
+      "status": "Estado",
+      "allKategori": "Todas las categorías",
+      "allJenisKelamin": "Todos",
+      "allKelas": "Todas las clases",
+      "allStatus": "Todos los estados",
+      "male": "Masculino",
+      "female": "Femenino",
+      "reset": "Restablecer filtros",
+      "loading": "Cargando datos…",
+      "total": "{total} beneficiarios"
+    },
+    "status": {
+      "aktif": "Activo",
+      "non_aktif": "Inactivo",
+      "pindah": "Trasladado",
+      "lulus": "Graduado"
+    },
+    "table": {
+      "no": "N.º",
+      "selectAll": "Seleccionar todas las filas de esta página",
+      "selectRow": "Seleccionar {nama}"
+    },
+    "bulkDelete": {
+      "button": "Eliminar seleccionados ({count})",
+      "title": "Eliminar beneficiarios seleccionados",
+      "description": "Se eliminarán {count} beneficiarios. Esta acción no se puede deshacer y quedará registrada en el historial de cambios.",
+      "selectedTitle": "Beneficiarios que se eliminarán",
+      "andMore": "y {count} beneficiarios más",
+      "reason": "Motivo de la eliminación (obligatorio)",
+      "reasonPlaceholder": "Explique el motivo de la eliminación...",
+      "reasonRequired": "El motivo de la eliminación es obligatorio.",
+      "delete": "Eliminar",
+      "cancel": "Cancelar",
+      "deleting": "Eliminando...",
+      "deleted": "Se eliminaron {count} beneficiarios.",
+      "partialFailed": "No se pudieron eliminar {failed} de {total} beneficiarios seleccionados."
+    }
   }
 }

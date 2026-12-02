@@ -352,6 +352,10 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '').trim();
   const institutionId = String(req.query.institution_id || '').trim();
+  const kategori = String(req.query.kategori || '').trim();
+  const jenisKelamin = String(req.query.jenis_kelamin || '').trim();
+  const kelasRaw = String(req.query.kelas || '').trim();
+  const kelas = kelasRaw === '' ? null : Number(kelasRaw);
   const { page, limit, offset } = buildPagination(req);
 
   const clauses = [];
@@ -359,7 +363,7 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
   if (q) {
     params.push(`%${q}%`);
     const i = params.length;
-    clauses.push(`(b.nama ILIKE $${i} OR COALESCE(b.nik,'') ILIKE $${i} OR COALESCE(b.nisn,'') ILIKE $${i})`);
+    clauses.push(`(b.nama ILIKE $${i} OR COALESCE(b.nik,'') ILIKE $${i} OR COALESCE(b.nisn,'') ILIKE $${i} OR COALESCE(i.nama,'') ILIKE $${i})`);
   }
   if (status) {
     params.push(status);
@@ -369,9 +373,21 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
     params.push(Number(institutionId));
     clauses.push(`b.institution_id = $${params.length}`);
   }
+  if (kategori) {
+    params.push(kategori);
+    clauses.push(`b.kategori = $${params.length}`);
+  }
+  if (jenisKelamin) {
+    params.push(jenisKelamin);
+    clauses.push(`b.jenis_kelamin = $${params.length}`);
+  }
+  if (kelas !== null && Number.isFinite(kelas)) {
+    params.push(kelas);
+    clauses.push(`b.kelas = $${params.length}`);
+  }
   const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
 
-  const totalRow = await one(`SELECT COUNT(*)::int AS n FROM beneficiaries b ${where}`, params);
+  const totalRow = await one(`SELECT COUNT(*)::int AS n FROM beneficiaries b LEFT JOIN institutions i ON i.id = b.institution_id ${where}`, params);
   params.push(limit);
   const limitIdx = params.length;
   params.push(offset);

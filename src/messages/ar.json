@@ -1150,5 +1150,50 @@
         "cancel": "إلغاء"
       }
     }
+  },
+  "beneficiaries": {
+    "filters": {
+      "search": "بحث",
+      "searchPlaceholder": "ابحث بالاسم أو رقم الهوية الوطنية أو رقم الطالب أو المؤسسة...",
+      "kategori": "الفئة",
+      "jenisKelamin": "الجنس",
+      "kelas": "الصف",
+      "status": "الحالة",
+      "allKategori": "كل الفئات",
+      "allJenisKelamin": "الكل",
+      "allKelas": "كل الصفوف",
+      "allStatus": "كل الحالات",
+      "male": "ذكر",
+      "female": "أنثى",
+      "reset": "إعادة تعيين المرشحات",
+      "loading": "جارٍ تحميل البيانات…",
+      "total": "{total} مستفيد"
+    },
+    "status": {
+      "aktif": "نشط",
+      "non_aktif": "غير نشط",
+      "pindah": "منقول",
+      "lulus": "متخرج"
+    },
+    "table": {
+      "no": "الرقم",
+      "selectAll": "تحديد كل الصفوف في هذه الصفحة",
+      "selectRow": "تحديد {nama}"
+    },
+    "bulkDelete": {
+      "button": "حذف المحدد ({count})",
+      "title": "حذف المستفيدين المحددين",
+      "description": "سيتم حذف {count} مستفيدين. لا يمكن التراجع عن هذا الإجراء وسيتم تسجيله في سجل التغييرات.",
+      "selectedTitle": "المستفيدون الذين سيتم حذفهم",
+      "andMore": "و {count} مستفيدين آخرين",
+      "reason": "سبب الحذف (مطلوب)",
+      "reasonPlaceholder": "اشرح سبب حذف البيانات...",
+      "reasonRequired": "سبب الحذف مطلوب.",
+      "delete": "حذف",
+      "cancel": "إلغاء",
+      "deleting": "جارٍ الحذف...",
+      "deleted": "تم حذف {count} مستفيدين.",
+      "partialFailed": "تعذّر حذف {failed} من أصل {total} مستفيدين محددين."
+    }
   }
 }

@@ -1166,5 +1166,50 @@
         "cancel": "Batal"
       }
     }
+  },
+  "beneficiaries": {
+    "filters": {
+      "search": "Pencarian",
+      "searchPlaceholder": "Cari nama, NIK, NISN, atau lembaga...",
+      "kategori": "Kategori",
+      "jenisKelamin": "Jenis Kelamin",
+      "kelas": "Kelas",
+      "status": "Status",
+      "allKategori": "Semua Kategori",
+      "allJenisKelamin": "Semua",
+      "allKelas": "Semua Kelas",
+      "allStatus": "Semua Status",
+      "male": "Laki-laki",
+      "female": "Perempuan",
+      "reset": "Reset Filter",
+      "loading": "Memuat data…",
+      "total": "{total} data penerima"
+    },
+    "status": {
+      "aktif": "Aktif",
+      "non_aktif": "Non aktif",
+      "pindah": "Pindah",
+      "lulus": "Lulus"
+    },
+    "table": {
+      "no": "No",
+      "selectAll": "Pilih semua baris di halaman ini",
+      "selectRow": "Pilih {nama}"
+    },
+    "bulkDelete": {
+      "button": "Hapus yang dipilih ({count})",
+      "title": "Hapus Penerima yang Dipilih",
+      "description": "{count} penerima akan dihapus. Tindakan ini tidak bisa dibatalkan dan akan dicatat pada Riwayat Perubahan.",
+      "selectedTitle": "Penerima yang akan dihapus",
+      "andMore": "dan {count} penerima lainnya",
+      "reason": "Alasan Penghapusan (wajib)",
+      "reasonPlaceholder": "Jelaskan alasan penghapusan data...",
+      "reasonRequired": "Alasan penghapusan wajib diisi.",
+      "delete": "Hapus",
+      "cancel": "Batal",
+      "deleting": "Menghapus...",
+      "deleted": "{count} penerima dihapus.",
+      "partialFailed": "Gagal menghapus {failed} dari {total} penerima yang dipilih."
+    }
   }
 }

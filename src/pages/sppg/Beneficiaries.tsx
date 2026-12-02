@@ -10,13 +10,21 @@ import FormModal from "@/components/sppg/form-modal";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Textarea } from "@/components/ui/textarea";
+import { useTranslations } from "@/i18n";
 import {
   ArrowLeftRightIcon,
   DownloadIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   TrashBinIcon,
 } from "@/icons";
 import type {
@@ -24,7 +32,7 @@ import type {
   OptionsData,
   SppgProfileData,
 } from "@/pages/sppg/types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 const helper = createSppgColumnHelper<Beneficiary>();
@@ -36,6 +44,7 @@ const STATUS_LABEL: Record<string, string> = {
   aktif: "Aktif",
   non_aktif: "Non aktif",
   pindah: "Pindah",
+  lulus: "Lulus",
 };
 
 type FormState = {
@@ -60,6 +69,23 @@ type PrintFilter = {
   institution_id: string;
   kategori: string;
   jenis_kelamin: string;
+};
+
+// Filter tabel layar (pencarian + filter server-side).
+type ListFilter = {
+  q: string;
+  kategori: string;
+  jenis_kelamin: string;
+  kelas: string;
+  status: string;
+};
+
+const emptyListFilter: ListFilter = {
+  q: "",
+  kategori: "",
+  jenis_kelamin: "",
+  kelas: "",
+  status: "",
 };
 
 const emptyForm: FormState = {
@@ -127,12 +153,29 @@ function esc(value: unknown): string {
 }
 
 export default function Beneficiaries() {
+  const t = useTranslations("beneficiaries");
   const [rows, setRows] = useState<Beneficiary[]>([]);
   const [options, setOptions] = useState<OptionsData | null>(null);
   const [profile, setProfile] = useState<SppgProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Pencarian + filter server-side di atas tabel.
+  const [listFilter, setListFilter] = useState<ListFilter>(emptyListFilter);
+  const [searchInput, setSearchInput] = useState("");
+  const [listLoading, setListLoading] = useState(false);
+  const listRequestId = useRef(0);
+  const listFilterReady = useRef(false);
+
+  // Pilihan checkbox untuk hapus massal (disimpan per id agar tetap terpilih
+  // saat pindah halaman; dikosongkan saat filter/pencarian berubah).
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(
+    new Set(),
+  );
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteReason, setBulkDeleteReason] = useState("");
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -149,18 +192,36 @@ export default function Beneficiaries() {
   const [printFilter, setPrintFilter] =
     useState<PrintFilter>(emptyPrintFilter);
 
+  // Memuat SELURUH baris yang cocok dengan filter/pencarian server-side
+  // (bukan hanya 100 baris pertama), agar pencarian dan filter mencakup
+  // semua data. Pilihan checkbox dikosongkan setiap daftar dimuat ulang.
+  const loadList = async (filter: ListFilter) => {
+    const requestId = ++listRequestId.current;
+    setListLoading(true);
+    try {
+      const all = await api.beneficiariesList(filter);
+      if (listRequestId.current !== requestId) return;
+      setRows(all);
+      setSelectedIds(new Set());
+    } catch (err) {
+      if (listRequestId.current !== requestId) return;
+      setError(err instanceof Error ? err.message : "Gagal memuat data.");
+    } finally {
+      if (listRequestId.current === requestId) setListLoading(false);
+    }
+  };
+
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [beneficiaries, optionData, profileData] = await Promise.all([
-        api.beneficiaries(),
+      const [optionData, profileData] = await Promise.all([
         api.options(),
         api.sppgProfile().catch(() => ({ data: null as SppgProfileData | null })),
       ]);
-      setRows(beneficiaries.data);
       setOptions(optionData);
       setProfile(profileData.data);
+      await loadList(emptyListFilter);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat data.");
     } finally {
@@ -172,6 +233,99 @@ export default function Beneficiaries() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Debounce 300 ms: mengetik di kotak pencarian tidak langsung memuat ulang.
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setListFilter((prev) =>
+        prev.q === searchInput.trim()
+          ? prev
+          : { ...prev, q: searchInput.trim() },
+      );
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  // Muat ulang daftar setiap filter/pencarian berubah (lewati pemanggilan
+  // pertama — pemuatan awal sudah dilakukan load()).
+  useEffect(() => {
+    if (!listFilterReady.current) {
+      listFilterReady.current = true;
+      return;
+    }
+    void loadList(listFilter);
+  }, [listFilter]);
+
+  const updateListFilter = (patch: Partial<ListFilter>) => {
+    setListFilter((prev) => ({ ...prev, ...patch }));
+  };
+
+  const resetListFilter = () => {
+    setSearchInput("");
+    setListFilter(emptyListFilter);
+  };
+
+  const isListFilterEmpty =
+    !listFilter.q &&
+    !listFilter.kategori &&
+    !listFilter.jenis_kelamin &&
+    !listFilter.kelas &&
+    !listFilter.status &&
+    !searchInput;
+
+  const toggleSelection = (id: number, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const togglePageSelection = (ids: number[], checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) ids.forEach((id) => next.add(id));
+      else ids.forEach((id) => next.delete(id));
+      return next;
+    });
+  };
+
+  const openBulkDelete = () => {
+    setBulkDeleteReason("");
+    setNotice(null);
+    setError(null);
+    setBulkDeleteOpen(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    if (!bulkDeleteReason.trim()) {
+      setError(t("bulkDelete.reasonRequired"));
+      return;
+    }
+    setBulkDeleting(true);
+    setError(null);
+    const ids = Array.from(selectedIds).sort((a, b) => a - b);
+    let success = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await api.deleteBeneficiary(id, bulkDeleteReason.trim());
+        success += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkDeleting(false);
+    setBulkDeleteOpen(false);
+    setBulkDeleteReason("");
+    setSelectedIds(new Set());
+    if (success > 0) setNotice(t("bulkDelete.deleted", { count: success }));
+    if (failed > 0)
+      setError(t("bulkDelete.partialFailed", { failed, total: ids.length }));
+    await loadList(listFilter);
+  };
 
   const openCreate = () => {
     setEditingId(null);
@@ -220,7 +374,7 @@ export default function Beneficiaries() {
       setNotice(`Penerima "${deleteTarget.nama}" dihapus.`);
       setDeleteTarget(null);
       setDeleteReason("");
-      await load();
+      await loadList(listFilter);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menghapus data.");
     } finally {
@@ -283,7 +437,7 @@ export default function Beneficiaries() {
         setNotice("Penerima baru ditambahkan.");
       }
       setFormOpen(false);
-      await load();
+      await loadList(listFilter);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan data.");
     } finally {
@@ -485,6 +639,47 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
   };
 
   const columns = helper.columns([
+    helper.display({
+      id: "no",
+      header: () => t("table.no"),
+      cell: (info) => (
+        <span className="tabular-nums">
+          {info.row.getDisplayIndex() + 1}
+        </span>
+      ),
+    }),
+    helper.display({
+      id: "select",
+      header: (info) => {
+        const pageRows = info.table.getRowModel().rows;
+        const pageIds = pageRows.map((row) => row.original.id);
+        const selectedOnPage = pageIds.filter((id) =>
+          selectedIds.has(id),
+        ).length;
+        const allSelected =
+          pageRows.length > 0 && selectedOnPage === pageRows.length;
+        const someSelected = selectedOnPage > 0 && !allSelected;
+        return (
+          <Checkbox
+            aria-label={t("table.selectAll")}
+            checked={allSelected}
+            indeterminate={someSelected}
+            onCheckedChange={(checked) =>
+              togglePageSelection(pageIds, checked === true)
+            }
+          />
+        );
+      },
+      cell: (info) => (
+        <Checkbox
+          aria-label={t("table.selectRow", { nama: info.row.original.nama })}
+          checked={selectedIds.has(info.row.original.id)}
+          onCheckedChange={(checked) =>
+            toggleSelection(info.row.original.id, checked === true)
+          }
+        />
+      ),
+    }),
     helper.accessor("nama", {
       id: "nama",
       header: "Nama",
@@ -598,12 +793,165 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
       {loading && !rows.length && <LoadingState />}
 
       {!loading && (
+        <div className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label
+                htmlFor="beneficiaries-search"
+                className="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("filters.search")}
+              </label>
+              <InputGroup className="h-11">
+                <InputGroupAddon align="inline-start">
+                  <SearchIcon className="size-4 text-gray-400" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="beneficiaries-search"
+                  type="search"
+                  value={searchInput}
+                  placeholder={t("filters.searchPlaceholder")}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                />
+              </InputGroup>
+            </div>
+            <div>
+              <label
+                htmlFor="beneficiaries-filter-kategori"
+                className="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("filters.kategori")}
+              </label>
+              <select
+                id="beneficiaries-filter-kategori"
+                className={selectClass}
+                value={listFilter.kategori}
+                onChange={(event) =>
+                  updateListFilter({ kategori: event.target.value })
+                }
+              >
+                <option value="">{t("filters.allKategori")}</option>
+                {options?.penerima.map((cat) => (
+                  <option key={cat.kode} value={cat.kode}>
+                    {cat.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="beneficiaries-filter-jenis-kelamin"
+                className="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("filters.jenisKelamin")}
+              </label>
+              <select
+                id="beneficiaries-filter-jenis-kelamin"
+                className={selectClass}
+                value={listFilter.jenis_kelamin}
+                onChange={(event) =>
+                  updateListFilter({ jenis_kelamin: event.target.value })
+                }
+              >
+                <option value="">{t("filters.allJenisKelamin")}</option>
+                <option value="L">{t("filters.male")}</option>
+                <option value="P">{t("filters.female")}</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="beneficiaries-filter-kelas"
+                className="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("filters.kelas")}
+              </label>
+              <select
+                id="beneficiaries-filter-kelas"
+                className={selectClass}
+                value={listFilter.kelas}
+                onChange={(event) =>
+                  updateListFilter({ kelas: event.target.value })
+                }
+              >
+                <option value="">{t("filters.allKelas")}</option>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                  (kelas) => (
+                    <option key={kelas} value={kelas}>
+                      {kelas}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="beneficiaries-filter-status"
+                className="mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("filters.status")}
+              </label>
+              <select
+                id="beneficiaries-filter-status"
+                className={selectClass}
+                value={listFilter.status}
+                onChange={(event) =>
+                  updateListFilter({ status: event.target.value })
+                }
+              >
+                <option value="">{t("filters.allStatus")}</option>
+                <option value="aktif">{t("status.aktif")}</option>
+                <option value="non_aktif">{t("status.non_aktif")}</option>
+                <option value="pindah">{t("status.pindah")}</option>
+                <option value="lulus">{t("status.lulus")}</option>
+              </select>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={resetListFilter}
+              disabled={isListFilterEmpty}
+            >
+              {t("filters.reset")}
+            </Button>
+            {listLoading && (
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {t("filters.loading")}
+              </span>
+            )}
+            {selectedIds.size > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                className="bg-red-600 text-white hover:bg-red-700"
+                onClick={openBulkDelete}
+              >
+                {t("bulkDelete.button", { count: selectedIds.size })}
+              </Button>
+            )}
+            <span className="ms-auto text-sm text-gray-500 dark:text-gray-400">
+              {t("filters.total", { total: rows.length })}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {!loading && (
         <DataTable
+          key={[
+            listFilter.q,
+            listFilter.kategori,
+            listFilter.jenis_kelamin,
+            listFilter.kelas,
+            listFilter.status,
+          ].join("|")}
           data={rows}
           columns={columns}
           title="Daftar Penerima"
           description="Klik header kolom untuk mengurutkan data."
-          searchPlaceholder="Cari nama, NIK, NISN, atau lembaga..."
+          hideSearch
           pageSize={10}
         />
       )}
@@ -895,6 +1243,61 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               value={deleteReason}
               onChange={(event) => setDeleteReason(event.target.value)}
               placeholder="Jelaskan alasan penghapusan data..."
+            />
+          </FormField>
+        </div>
+      </FormModal>
+
+      <FormModal
+        open={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        title={t("bulkDelete.title")}
+        description={t("bulkDelete.description", { count: selectedIds.size })}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkDeleteOpen(false)}
+            >
+              {t("bulkDelete.cancel")}
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => void confirmBulkDelete()}
+              disabled={bulkDeleting || !bulkDeleteReason.trim()}
+            >
+              {bulkDeleting ? t("bulkDelete.deleting") : t("bulkDelete.delete")}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-white/3">
+            <p className="text-xs font-bold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+              {t("bulkDelete.selectedTitle")}
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 ps-5 font-medium text-gray-800 dark:text-white/90">
+              {rows
+                .filter((row) => selectedIds.has(row.id))
+                .slice(0, 5)
+                .map((row) => (
+                  <li key={row.id}>{row.nama}</li>
+                ))}
+            </ul>
+            {selectedIds.size > 5 && (
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {t("bulkDelete.andMore", { count: selectedIds.size - 5 })}
+              </p>
+            )}
+          </div>
+          <FormField label={t("bulkDelete.reason")}>
+            <Textarea
+              required
+              value={bulkDeleteReason}
+              onChange={(event) => setBulkDeleteReason(event.target.value)}
+              placeholder={t("bulkDelete.reasonPlaceholder")}
             />
           </FormField>
         </div>

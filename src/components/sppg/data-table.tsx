@@ -65,6 +65,9 @@ type DataTableProps<T extends RowData & { id: number | string }> = {
   title?: string;
   description?: string;
   searchPlaceholder?: string;
+  // Sembunyikan kotak pencarian bawaan (halaman memakai pencarian sendiri,
+  // mis. pencarian server-side). Default false — perilaku lama tidak berubah.
+  hideSearch?: boolean;
   pageSize?: number;
   toolbar?: ReactNode;
   className?: string;
@@ -77,6 +80,7 @@ export default function DataTable<T extends RowData & { id: number | string }>({
   title,
   description,
   searchPlaceholder = "Cari data...",
+  hideSearch = false,
   pageSize = 8,
   toolbar,
   className,
@@ -148,7 +152,7 @@ export default function DataTable<T extends RowData & { id: number | string }>({
         className,
       )}
     >
-      {(title || toolbar || searchPlaceholder) && (
+      {(title || toolbar || !hideSearch) && (
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             {title && (
@@ -163,17 +167,19 @@ export default function DataTable<T extends RowData & { id: number | string }>({
             )}
           </div>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <InputGroup className="h-10 sm:w-64">
-              <InputGroupAddon align="inline-start">
-                <SearchIcon className="size-5 text-gray-400" />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                value={search}
-                placeholder={searchPlaceholder}
-                onChange={(event) => handleSearch(event.target.value)}
-              />
-            </InputGroup>
+            {!hideSearch && (
+              <InputGroup className="h-10 sm:w-64">
+                <InputGroupAddon align="inline-start">
+                  <SearchIcon className="size-5 text-gray-400" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  value={search}
+                  placeholder={searchPlaceholder}
+                  onChange={(event) => handleSearch(event.target.value)}
+                />
+              </InputGroup>
+            )}
             {toolbar}
           </div>
         </div>

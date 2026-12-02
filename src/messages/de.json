@@ -1150,5 +1150,50 @@
         "cancel": "Abbrechen"
       }
     }
+  },
+  "beneficiaries": {
+    "filters": {
+      "search": "Suche",
+      "searchPlaceholder": "Nach Name, NIK, NISN oder Einrichtung suchen...",
+      "kategori": "Kategorie",
+      "jenisKelamin": "Geschlecht",
+      "kelas": "Klasse",
+      "status": "Status",
+      "allKategori": "Alle Kategorien",
+      "allJenisKelamin": "Alle",
+      "allKelas": "Alle Klassen",
+      "allStatus": "Alle Status",
+      "male": "Männlich",
+      "female": "Weiblich",
+      "reset": "Filter zurücksetzen",
+      "loading": "Daten werden geladen…",
+      "total": "{total} Empfänger"
+    },
+    "status": {
+      "aktif": "Aktiv",
+      "non_aktif": "Inaktiv",
+      "pindah": "Versetzt",
+      "lulus": "Absolviert"
+    },
+    "table": {
+      "no": "Nr.",
+      "selectAll": "Alle Zeilen dieser Seite auswählen",
+      "selectRow": "{nama} auswählen"
+    },
+    "bulkDelete": {
+      "button": "Ausgewählte löschen ({count})",
+      "title": "Ausgewählte Empfänger löschen",
+      "description": "{count} Empfänger werden gelöscht. Diese Aktion kann nicht rückgängig gemacht werden und wird im Änderungsverlauf protokolliert.",
+      "selectedTitle": "Empfänger, die gelöscht werden",
+      "andMore": "und {count} weitere Empfänger",
+      "reason": "Löschgrund (erforderlich)",
+      "reasonPlaceholder": "Grund der Löschung erläutern...",
+      "reasonRequired": "Der Löschgrund ist erforderlich.",
+      "delete": "Löschen",
+      "cancel": "Abbrechen",
+      "deleting": "Wird gelöscht...",
+      "deleted": "{count} Empfänger gelöscht.",
+      "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht gelöscht werden."
+    }
   }
 }
