@@ -9,6 +9,14 @@ import { DownloadIcon } from "@/icons";
 import type { ManualBookData } from "@/pages/sppg/types";
 import { useCallback, useEffect, useState } from "react";
 
+function esc(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 const STEPS = [
   {
     title: "Periksa data master",
@@ -109,7 +117,7 @@ export default function ManualBook() {
       ["Riwayat Perubahan", data.jumlahRiwayat],
     ];
     const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">
-<title>Manual Book ${profileName}</title>
+<title>Manual Book ${esc(profileName)}</title>
 <style>
 @page { size: A4 portrait; margin: 14mm; }
 body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #1f2937; margin: 0; line-height: 1.55; }
@@ -129,7 +137,7 @@ h2 { font-size: 11pt; color: #065f46; border-bottom: 1pt solid #a7f3d0; padding-
 .toc b { color: #065f46; }
 </style></head><body>
 <div class="hero">
-  <div class="eyebrow">Manual Book &middot; ${profileName}</div>
+  <div class="eyebrow">Manual Book &middot; ${esc(profileName)}</div>
   <h1>Panduan lengkap penggunaan aplikasi</h1>
   <div class="sub">Alur kerja data penerima manfaat, laporan harian, arsip kalender, laporan mingguan,
   impor &amp; ekspor CSV, serta jejak perubahan data.</div>

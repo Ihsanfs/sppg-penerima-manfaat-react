@@ -9,6 +9,14 @@ import { Input } from "@/components/ui/input";
 import type { WeeklyReport } from "@/pages/sppg/types";
 import { useCallback, useEffect, useState } from "react";
 
+function esc(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function todayISO() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
@@ -127,7 +135,7 @@ table.data td { border: 0.6pt solid #e5e7eb; padding: 4pt; }
 .right { text-align: right; }
 .footer { margin-top: 12pt; border-top: 0.6pt solid #d1d5db; padding-top: 5pt; font-size: 7pt; color: #9ca3af; }
 </style></head><body>
-<div class="head"><div class="org">${nama}</div></div>
+<div class="head"><div class="org">${esc(nama)}</div></div>
 <div class="title">Laporan Mingguan</div>
 <div class="meta">Periode: <strong>${formatDate(data.minggu)}</strong> – <strong>${formatDate(data.akhirMinggu)}</strong></div>
 <table class="stats"><tr>
@@ -141,7 +149,7 @@ table.data td { border: 0.6pt solid #e5e7eb; padding: 4pt; }
 <table class="data"><thead><tr><th>Tanggal</th><th>Hari</th><th>Status</th>
 <th class="right">Total PM</th><th class="right">Perubahan</th></tr></thead>
 <tbody>${rows}</tbody></table>
-<div class="footer">Dicetak pada ${new Date().toLocaleString("id-ID")} · ${nama}</div>
+<div class="footer">Dicetak pada ${new Date().toLocaleString("id-ID")} · ${esc(nama)}</div>
 </body></html>`;
 
     const win = window.open("", "_blank");

@@ -255,7 +255,7 @@ app.post('/api/auth/login', loginLimiter, asyncRoute(async (req, res) => {
   }
 
   const payload = { id: Number(user.id), name: user.name, email: user.email };
-  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '24h', algorithm: 'HS256' });
   return res.json({ token, user: payload });
 }));
 
@@ -538,7 +538,7 @@ app.put('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
 /* Hapus penerima = PINDAH KE SAMPAH, bukan hapus permanen. Baris tetap
    tersimpan (status aslinya dipertahankan) dan bisa dipulihkan lewat
    POST /api/beneficiaries/:id/restore. Alasan wajib dicatat di riwayat. */
-app.delete('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
+app.delete('/api/beneficiaries/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   const alasan =
     clean(req.query.alasan) ||
@@ -561,7 +561,7 @@ app.delete('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
 
 /* Pulihkan penerima dari Sampah: status kembali seperti sebelum dihapus
    (status tidak pernah diubah saat masuk Sampah). */
-app.post('/api/beneficiaries/:id/restore', auth, asyncRoute(async (req, res) => {
+app.post('/api/beneficiaries/:id/restore', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   const alasan = clean(req.body?.alasan) || 'Dipulihkan dari Sampah.';
   const before = await one('SELECT * FROM beneficiaries WHERE id = $1 AND deleted_at IS NOT NULL', [id]);
@@ -684,7 +684,7 @@ app.put('/api/institutions/:id', auth, asyncRoute(async (req, res) => {
   res.json(row);
 }));
 
-app.delete('/api/institutions/:id', auth, asyncRoute(async (req, res) => {
+app.delete('/api/institutions/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   // Sengaja menghitung SEMUA baris penerima, termasuk yang di Sampah:
   // FK beneficiaries → institutions memakai ON DELETE CASCADE, jadi
@@ -754,7 +754,7 @@ app.put('/api/categories/:id', auth, asyncRoute(async (req, res) => {
   res.json(row);
 }));
 
-app.delete('/api/categories/:id', auth, asyncRoute(async (req, res) => {
+app.delete('/api/categories/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   const used = await one(
     `SELECT
@@ -805,7 +805,18 @@ app.get('/api/daily-reports/:id', auth, asyncRoute(async (req, res) => {
 app.post('/api/daily-reports/save', auth, asyncRoute(async (req, res) => {
   const snapshot = await buildSnapshot();
   const tanggal = String(req.body?.tanggal || todayString());
-  const sumber = String(req.body?.sumber || 'manual');
+  // Tanggal laporan harus format tanggal yang benar dan tidak melebihi
+  // hari ini — aturan yang sama seperti "Simpan untuk Tanggal Tertentu"
+  // di antarmuka. Tanpa ini, API menerima tanggal apa pun termasuk masa
+  // depan dan string sembarang (yang baru gagal di database).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || tanggal > todayString()) {
+    return res.status(422).json({ message: 'Tanggal tidak valid atau melebihi hari ini.' });
+  }
+  // Sumber hanya nilai yang dikenal aplikasi ('cron' adalah nilai yang
+  // dikirim formulir laporan untuk "Otomatis"); string bebas akan
+  // tersimpan apa adanya dan merusak label/rekap di laporan mingguan.
+  const sumberRaw = String(req.body?.sumber || 'manual');
+  const sumber = ['manual', 'otomatis', 'cron'].includes(sumberRaw) ? sumberRaw : 'manual';
   const catatan = clean(req.body?.catatan);
   const client = await pool.connect();
 
@@ -1886,6 +1897,9 @@ app.put('/api/service-schedules/:id', auth, asyncRoute(async (req, res) => {
   if (!before) return res.status(404).json({ message: 'Jadwal tidak ditemukan.' });
 
   const body = req.body || {};
+  if (body.tipe !== undefined && !['libur_penuh', 'libur_sebagian'].includes(body.tipe)) {
+    return res.status(422).json({ message: 'Tipe libur tidak valid.' });
+  }
   const kelasLibur =
     body.tipe === 'libur_sebagian' && Array.isArray(body.kelas_libur)
       ? JSON.stringify(body.kelas_libur.map(String))
@@ -2474,6 +2488,25 @@ function csvCell(value) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+// Pesan impor yang jelas bila satu baris bentrok dengan data yang sudah
+// ada: pesan mentah Postgres (bahasa Inggris, menyebut nama constraint
+// dan tabel) tidak boleh sampai ke pengguna. Dipakai kedua endpoint
+// impor di catch per baris — tanpa ini, NIK yang sama dengan baris
+// Sampah tampil sebagai "duplicate key value violates unique
+// constraint ..." padahal maksudnya: pulihkan dari Sampah.
+function importRowErrorMessage(err) {
+  if (err?.code === '23505') {
+    if (err?.constraint === 'beneficiaries_nik_unique') {
+      return 'NIK sudah ada di database (mungkin di Sampah — pulihkan dari Sampah bila orang yang sama).';
+    }
+    return 'Data sudah ada (duplikat).';
+  }
+  if (err?.code === '23503') return 'Data terkait tidak ditemukan.';
+  if (err?.code === '23514') return 'Nilai tidak sesuai format yang diizinkan database.';
+  if (err?.code === '22P02') return 'Format data tidak valid.';
+  return err?.message || 'Terjadi kesalahan.';
+}
+
 function toCsv(headers, rows) {
   return `\uFEFF${[headers, ...rows]
     .map((cells) => cells.map(csvCell).join(','))
@@ -2701,7 +2734,7 @@ async function findExistingBeneficiary(institutionId, nama, kategori, kelas, nik
   return one(sql, params);
 }
 
-app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
+app.post('/api/import/beneficiaries', auth, requireAdmin, asyncRoute(async (req, res) => {
   const csv = String(req.body?.csv || '');
   const filename = clean(req.body?.filename) || 'CSV';
   const rows = parseCsv(csv);
@@ -2790,7 +2823,7 @@ app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
     } catch (err) {
       result.gagal += 1;
       if (result.errors.length < 200) {
-        result.errors.push({ baris: Number(row.__baris) || 0, pesan: err.message });
+        result.errors.push({ baris: Number(row.__baris) || 0, pesan: importRowErrorMessage(err) });
       }
     }
   }
@@ -2798,7 +2831,7 @@ app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
   res.json({ ...result, institutions: [...affectedInstitutions] });
 }));
 
-app.post('/api/import/institutions', auth, asyncRoute(async (req, res) => {
+app.post('/api/import/institutions', auth, requireAdmin, asyncRoute(async (req, res) => {
   const csv = String(req.body?.csv || '');
   const rows = parseCsv(csv);
   if (rows.length < 2) {
@@ -2891,7 +2924,7 @@ app.post('/api/import/institutions', auth, asyncRoute(async (req, res) => {
     } catch (err) {
       result.gagal += 1;
       if (result.errors.length < 200) {
-        result.errors.push({ baris: Number(row.__baris) || 0, pesan: err.message });
+        result.errors.push({ baris: Number(row.__baris) || 0, pesan: importRowErrorMessage(err) });
       }
     }
   }
@@ -2925,7 +2958,7 @@ app.get('/api/template/institutions', auth, (_req, res) => {
   );
 });
 
-app.get('/api/export/beneficiaries', auth, asyncRoute(async (_req, res) => {
+app.get('/api/export/beneficiaries', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const rows = await many(
     `SELECT b.*, i.nama AS institution_nama
      FROM beneficiaries b
@@ -2945,7 +2978,7 @@ app.get('/api/export/beneficiaries', auth, asyncRoute(async (_req, res) => {
   );
 }));
 
-app.get('/api/export/institutions', auth, asyncRoute(async (_req, res) => {
+app.get('/api/export/institutions', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const rows = await many(
     `SELECT nama, tipe, jenjang, alamat, penanggung_jawab, telepon, urutan, is_active
      FROM institutions ORDER BY tipe, urutan, nama`,
@@ -2962,7 +2995,7 @@ app.get('/api/export/institutions', auth, asyncRoute(async (_req, res) => {
   );
 }));
 
-app.get('/api/export/daily-reports', auth, asyncRoute(async (_req, res) => {
+app.get('/api/export/daily-reports', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const rows = await many(
     `SELECT dr.id, to_char(dr.tanggal,'YYYY-MM-DD') AS tanggal, dr.tk_paud,
        dr.sd_1_3, dr.sd_4_6, dr.smk, dr.guru, dr.balita, dr.bumil, dr.busui,

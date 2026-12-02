@@ -31,9 +31,9 @@ Buka:
 - Halaman publik: http://localhost:5173/
 - Admin: http://localhost:5173/login
 
-Akun demo:
-- `admin@sppg.test` / `password`
-- `petugas@sppg.test` / `password`
+Akun dibuat lewat menu Pengguna oleh admin. Jangan menulis email dan kata
+sandi akun di dokumen ini — kredensial demo yang pernah tertulis di sini
+sudah dihapus karena repo ini publik.
 
 Untuk produksi:
 ```powershell

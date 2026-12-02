@@ -8,6 +8,14 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+function esc(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 type Boundaries = {
   kecamatan: unknown[];
   kabupaten: unknown[];
@@ -158,7 +166,7 @@ export default function Gis() {
           );
           carMarker
             .bindPopup(
-              `<b>Makanan Bergizi Tiba!</b><br>${item.data.nama}<br>Jarak: ${item.data.distance ?? "-"} KM`,
+              `<b>Makanan Bergizi Tiba!</b><br>${esc(item.data.nama)}<br>Jarak: ${item.data.distance ?? "-"} KM`,
             )
             .openPopup();
         }
@@ -208,7 +216,7 @@ export default function Gis() {
           })
             .addTo(map)
             .bindPopup(
-              `<b>Batas Wilayah Provinsi (${String(profile?.provinsi ?? "Jawa Barat")})</b><br>cahyadsn/wilayah_boundaries`,
+              `<b>Batas Wilayah Provinsi (${esc(String(profile?.provinsi ?? "Jawa Barat"))})</b><br>cahyadsn/wilayah_boundaries`,
             );
         }
 
@@ -223,7 +231,7 @@ export default function Gis() {
           })
             .addTo(map)
             .bindPopup(
-              `<b>Batas Wilayah Kabupaten (Kabupaten ${String(profile?.kabupaten ?? "Garut")})</b><br>cahyadsn/wilayah_boundaries`,
+              `<b>Batas Wilayah Kabupaten (Kabupaten ${esc(String(profile?.kabupaten ?? "Garut"))})</b><br>cahyadsn/wilayah_boundaries`,
             );
         }
 
@@ -237,7 +245,7 @@ export default function Gis() {
           })
             .addTo(map)
             .bindPopup(
-              `<b>Batas Wilayah Administrasi Kecamatan (Kecamatan ${String(profile?.kecamatan ?? "Samarang")})</b><br>Kabupaten ${String(profile?.kabupaten ?? "Garut")}`,
+              `<b>Batas Wilayah Administrasi Kecamatan (Kecamatan ${esc(String(profile?.kecamatan ?? "Samarang"))})</b><br>Kabupaten ${esc(String(profile?.kabupaten ?? "Garut"))}`,
             );
         }
       })
@@ -246,7 +254,7 @@ export default function Gis() {
     L.marker([sppgLat, sppgLng], { icon: hubIcon() })
       .addTo(map)
       .bindPopup(
-        `<b>${sppgName} (Pusat SPPG Hub)</b><br>Koordinat: ${sppgLat}, ${sppgLng}`,
+        `<b>${esc(sppgName)} (Pusat SPPG Hub)</b><br>Koordinat: ${sppgLat}, ${sppgLng}`,
       );
 
     (data.institutions ?? []).forEach((inst) => {
@@ -262,7 +270,7 @@ export default function Gis() {
       }).addTo(map);
 
       marker.bindPopup(
-        `<b>${inst.nama}</b><br>Tipe: ${inst.tipe}${inst.jenjang_label ? ` (${inst.jenjang_label})` : ""}<br>Jarak ke SPPG: <b>${inst.distance ?? "-"} KM</b><br>Penerima Aktif: <b>${inst.jumlah} orang</b>`,
+        `<b>${esc(inst.nama)}</b><br>Tipe: ${esc(inst.tipe)}${inst.jenjang_label ? ` (${esc(inst.jenjang_label)})` : ""}<br>Jarak ke SPPG: <b>${inst.distance ?? "-"} KM</b><br>Penerima Aktif: <b>${inst.jumlah} orang</b>`,
       );
       markers.push({ marker, lat, lng, data: inst });
 
@@ -320,12 +328,12 @@ export default function Gis() {
         (inst, index) => `
         <tr>
           <td>${index + 1}</td>
-          <td><strong>${inst.nama}</strong>${
+          <td><strong>${esc(inst.nama)}</strong>${
             inst.jenjang_label
-              ? `<br><span style="color:#6b7280;font-size:7pt;">${inst.jenjang_label}</span>`
+              ? `<br><span style="color:#6b7280;font-size:7pt;">${esc(inst.jenjang_label)}</span>`
               : ""
           }</td>
-          <td style="text-transform:capitalize;">${inst.tipe}</td>
+          <td style="text-transform:capitalize;">${esc(inst.tipe)}</td>
           <td>${
             inst.latitude !== null && inst.longitude !== null
               ? `${inst.latitude}, ${inst.longitude}`
@@ -338,7 +346,7 @@ export default function Gis() {
       .join("");
 
     const html = `<!DOCTYPE html>
-<html lang="id"><head><meta charset="UTF-8"><title>Peta & Distribusi SPPG - ${nama}</title>
+<html lang="id"><head><meta charset="UTF-8"><title>Peta & Distribusi SPPG - ${esc(nama)}</title>
 <style>
 @page { size: A4 portrait; margin: 12mm; }
 * { box-sizing: border-box; }
@@ -363,8 +371,8 @@ table.data tbody tr:nth-child(even) td { background: #f9fafb; }
 .footer .right { float: right; }
 </style></head><body>
 <div class="head">
-  <div class="org">${nama}</div>
-  <div class="addr">Pusat SPPG: ${alamat} (Lat: ${latitude}, Lng: ${longitude})</div>
+  <div class="org">${esc(nama)}</div>
+  <div class="addr">Pusat SPPG: ${esc(alamat)} (Lat: ${esc(latitude)}, Lng: ${esc(longitude)})</div>
 </div>
 <div class="doc-title">Laporan Peta &amp; Jalur Distribusi Pengantaran SPPG</div>
 <div class="doc-meta">Dicetak pada: <strong>${dicetak} WIB</strong></div>
@@ -379,7 +387,7 @@ table.data tbody tr:nth-child(even) td { background: #f9fafb; }
   <th style="width:7mm">No</th><th style="width:48mm">Nama Lembaga</th><th style="width:18mm">Tipe</th>
   <th style="width:35mm">Koordinat</th><th class="right" style="width:22mm">Jarak (KM)</th><th class="right" style="width:25mm">Penerima Aktif</th>
 </tr></thead><tbody>${rows}</tbody></table>
-<div class="footer">Dokumen resmi jalur distribusi pengantaran SPPG.<span class="right">${nama}</span></div>
+<div class="footer">Dokumen resmi jalur distribusi pengantaran SPPG.<span class="right">${esc(nama)}</span></div>
 </body></html>`;
 
     const printWindow = window.open("", "_blank");

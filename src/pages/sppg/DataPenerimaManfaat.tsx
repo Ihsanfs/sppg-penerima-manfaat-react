@@ -35,6 +35,14 @@ import type {
 } from "@/pages/sppg/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+function esc(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 const GRUP_URUTAN = [
   "tk_paud",
   "sd_1_3",
@@ -1096,9 +1104,9 @@ export default function DataPenerimaManfaat() {
         (row, index) => `
         <tr>
           <td>${index + 1}</td>
-          <td>${row.nama}</td>
-          <td>${row.tipe}</td>
-          <td>${row.jenjang ? JENJANG_LABEL[row.jenjang] ?? row.jenjang : "-"}</td>
+          <td>${esc(row.nama)}</td>
+          <td>${esc(row.tipe)}</td>
+          <td>${row.jenjang ? esc(JENJANG_LABEL[row.jenjang] ?? row.jenjang) : "-"}</td>
           <td class="right">${n(row.rincian?.tk_paud) || "-"}</td>
           <td class="right">${n(row.rincian?.kelas_1) || "-"}</td>
           <td class="right">${n(row.rincian?.kelas_2) || "-"}</td>
@@ -1135,17 +1143,17 @@ td.right, th.right { text-align: right; }
 tfoot td { background: #f3f4f6; font-weight: bold; }
 .footer { margin-top: 10pt; border-top: 0.5pt solid #d1d5db; padding-top: 4pt; font-size: 7pt; color: #9ca3af; }
 </style></head><body>
-<div class="head"><div class="org">${nama}</div>
-<div class="addr">${String(profile?.alamat ?? "Kecamatan Samarang, Kabupaten Garut")}</div></div>
+<div class="head"><div class="org">${esc(nama)}</div>
+<div class="addr">${esc(String(profile?.alamat ?? "Kecamatan Samarang, Kabupaten Garut"))}</div></div>
 <div class="title">Data Penerima Manfaat</div>
-<div class="meta">Tanggal: <strong>${formatLong(data.tanggal)}</strong> · Total: <strong>${snapshot?.total ?? 0} orang</strong> · Sumber: ${data.isToday ? "LIVE" : data.report?.sumber_label ?? "ARSIP"}</div>
+<div class="meta">Tanggal: <strong>${formatLong(data.tanggal)}</strong> · Total: <strong>${snapshot?.total ?? 0} orang</strong> · Sumber: ${data.isToday ? "LIVE" : esc(data.report?.sumber_label ?? "ARSIP")}</div>
 <table><thead><tr><th>No</th><th>Nama Lembaga</th><th>Tipe</th><th>Jenjang</th>
 <th class="right">TK/PAUD</th><th class="right">K1</th><th class="right">K2</th><th class="right">K3</th>
 <th class="right">K4</th><th class="right">K5</th><th class="right">K6</th><th class="right">SMK</th>
 <th class="right">Guru</th><th class="right">Balita</th><th class="right">Bumil</th><th class="right">Busui</th>
 <th class="right">Kader</th><th class="right">Jumlah</th></tr></thead>
 <tbody>${rows}</tbody></table>
-<div class="footer">Dicetak pada ${new Date().toLocaleString("id-ID")} · ${nama}</div>
+<div class="footer">Dicetak pada ${new Date().toLocaleString("id-ID")} · ${esc(nama)}</div>
 </body></html>`;
 
     const win = window.open("", "_blank");
