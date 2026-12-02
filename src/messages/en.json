@@ -1185,6 +1185,20 @@
         "noneActive": "Penerima yang dipilih sudah non aktif semua.",
         "selectAll": "Pilih semua",
         "selectRow": "Pilih {nama}"
+      },
+      "filters": {
+        "kategori": "Kategori",
+        "jenisKelamin": "Jenis Kelamin",
+        "kelas": "Kelas",
+        "status": "Status",
+        "allKategori": "Semua Kategori",
+        "allJenisKelamin": "Semua",
+        "allKelas": "Semua Kelas",
+        "allStatus": "Semua Status",
+        "male": "Laki-laki",
+        "female": "Perempuan",
+        "reset": "Reset Filter",
+        "empty": "Tidak ada penerima yang cocok dengan filter ini."
       }
     }
   },

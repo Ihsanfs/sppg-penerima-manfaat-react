@@ -153,14 +153,30 @@ export const api = {
 
   beneficiaries: () =>
     api.get<Paginated<Beneficiary>>("/beneficiaries?limit=100"),
+  // Daftar penerima satu lembaga di dialog detail arsip — filter server-side
+  // (kategori/jenis_kelamin/kelas/status) mengikuti pola beneficiariesPage,
+  // agar filter berlaku ke seluruh data lembaga, bukan hanya halaman yang
+  // sedang dimuat.
   beneficiariesByInstitution: (
     institutionId: number,
     page = 1,
     limit = 100,
     q = "",
+    filters: {
+      kategori?: string;
+      jenis_kelamin?: string;
+      kelas?: string;
+      status?: string;
+    } = {},
   ) =>
     api.get<Paginated<Beneficiary>>(
-      `/beneficiaries?institution_id=${institutionId}&page=${page}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+      `/beneficiaries?${api
+        .buildBeneficiariesParams(
+          { ...filters, q, institution_id: institutionId },
+          page,
+          limit,
+        )
+        .toString()}`,
     ),
   // Parameter filter/pencarian server-side untuk /beneficiaries.
   // Dipakai bersama oleh beneficiariesPage (satu halaman) dan

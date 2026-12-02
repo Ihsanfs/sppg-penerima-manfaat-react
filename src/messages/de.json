@@ -1169,6 +1169,20 @@
         "noneActive": "Die ausgewählten Empfänger sind bereits alle inaktiv.",
         "selectAll": "Alle auswählen",
         "selectRow": "{nama} auswählen"
+      },
+      "filters": {
+        "kategori": "Kategorie",
+        "jenisKelamin": "Geschlecht",
+        "kelas": "Klasse",
+        "status": "Status",
+        "allKategori": "Alle Kategorien",
+        "allJenisKelamin": "Alle",
+        "allKelas": "Alle Klassen",
+        "allStatus": "Alle Status",
+        "male": "Männlich",
+        "female": "Weiblich",
+        "reset": "Filter zurücksetzen",
+        "empty": "Keine Empfänger entsprechen diesen Filtern."
       }
     }
   },

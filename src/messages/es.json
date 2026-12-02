@@ -1169,6 +1169,20 @@
         "noneActive": "Los beneficiarios seleccionados ya están inactivos.",
         "selectAll": "Seleccionar todo",
         "selectRow": "Seleccionar {nama}"
+      },
+      "filters": {
+        "kategori": "Categoría",
+        "jenisKelamin": "Sexo",
+        "kelas": "Clase",
+        "status": "Estado",
+        "allKategori": "Todas las categorías",
+        "allJenisKelamin": "Todos",
+        "allKelas": "Todas las clases",
+        "allStatus": "Todos los estados",
+        "male": "Masculino",
+        "female": "Femenino",
+        "reset": "Restablecer filtros",
+        "empty": "No hay beneficiarios que coincidan con estos filtros."
       }
     }
   },

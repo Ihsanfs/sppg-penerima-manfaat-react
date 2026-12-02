@@ -1169,6 +1169,20 @@
         "noneActive": "المستفيدون المحددون غير نشطين جميعًا.",
         "selectAll": "تحديد الكل",
         "selectRow": "تحديد {nama}"
+      },
+      "filters": {
+        "kategori": "الفئة",
+        "jenisKelamin": "الجنس",
+        "kelas": "الصف",
+        "status": "الحالة",
+        "allKategori": "كل الفئات",
+        "allJenisKelamin": "الكل",
+        "allKelas": "كل الصفوف",
+        "allStatus": "كل الحالات",
+        "male": "ذكر",
+        "female": "أنثى",
+        "reset": "إعادة تعيين المرشحات",
+        "empty": "لا يوجد مستفيد مطابق لهذه المرشحات."
       }
     }
   },
