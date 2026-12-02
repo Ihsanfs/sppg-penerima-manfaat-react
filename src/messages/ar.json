@@ -1101,6 +1101,50 @@
         "non_aktif": "غير نشط",
         "pindah": "منقول",
         "lulus": "متخرج"
+      },
+      "table": {
+        "nama": "الاسم",
+        "kategori": "الفئة",
+        "kelas": "الصف",
+        "status": "الحالة",
+        "aksi": "إجراء"
+      },
+      "row": {
+        "edit": "تعديل",
+        "deactivate": "إلغاء التفعيل",
+        "activate": "تفعيل",
+        "delete": "حذف",
+        "updated": "تم تحديث بيانات المستفيد {nama}.",
+        "deleted": "تم حذف المستفيد {nama}.",
+        "toggleReason": "تم تغيير الحالة من تفاصيل المؤسسة."
+      },
+      "editBeneficiary": {
+        "title": "تعديل المستفيد",
+        "description": "تعديل بيانات {nama} ({institution}).",
+        "nama": "الاسم",
+        "kategori": "الفئة",
+        "kelas": "الصف",
+        "status": "الحالة",
+        "alasan": "سبب التغيير (مطلوب)",
+        "alasanPlaceholder": "اشرح سبب تغيير بيانات المستفيد...",
+        "save": "حفظ التغييرات",
+        "saving": "جارٍ الحفظ...",
+        "cancel": "إلغاء",
+        "errorNama": "الاسم مطلوب.",
+        "errorKategori": "الفئة مطلوبة.",
+        "errorAlasan": "سبب التغيير مطلوب.",
+        "errorKelas": "يجب أن يكون الصف رقمًا بين 1 و12."
+      },
+      "deleteBeneficiary": {
+        "title": "حذف المستفيد",
+        "confirm": "هل أنت متأكد من حذف المستفيد {nama}؟",
+        "warning": "لا يمكن التراجع عن هذا الإجراء. سيتم تسجيل الحذف في سجل التغييرات.",
+        "reason": "سبب الحذف (مطلوب)",
+        "reasonPlaceholder": "اشرح سبب حذف البيانات...",
+        "errorReason": "سبب الحذف مطلوب.",
+        "confirmButton": "حذف",
+        "deleting": "جارٍ الحذف...",
+        "cancel": "إلغاء"
       }
     }
   }

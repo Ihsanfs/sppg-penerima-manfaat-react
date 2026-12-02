@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useTranslations } from "@/i18n";
 import type {
   Beneficiary,
@@ -154,6 +155,12 @@ const DETAIL_KEYS: DailyReportDetailKey[] = [
 /** Jumlah baris penerima yang dimuat per halaman dialog detail lembaga. */
 const DETAIL_PAGE_SIZE = 100;
 
+/** Kategori yang memakai kolom kelas (SD kelas 1–6, SMK/SMP kelas 1–3). */
+const KELAS_KATEGORI = ["sd", "smk", "SMP"];
+
+const selectClass =
+  "h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
 /** Rincian yang bisa diubah untuk satu baris lembaga, mengikuti kolom tabel. */
 function editableFields(row: SnapshotInstitution): DailyReportDetailKey[] {
   if (row.tipe === "posyandu") return ["balita", "bumil", "busui", "kader"];
@@ -207,6 +214,29 @@ export default function DataPenerimaManfaat() {
   const [detailPage, setDetailPage] = useState(1);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailNotice, setDetailNotice] = useState<string | null>(null);
+  const [rowBusyId, setRowBusyId] = useState<number | null>(null);
+  const [editBeneficiary, setEditBeneficiary] = useState<Beneficiary | null>(
+    null,
+  );
+  const [editBeneficiaryForm, setEditBeneficiaryForm] = useState({
+    nama: "",
+    kategori: "",
+    kelas: "",
+    status: "aktif",
+    alasan: "",
+  });
+  const [editBeneficiaryError, setEditBeneficiaryError] = useState<
+    string | null
+  >(null);
+  const [editBeneficiarySaving, setEditBeneficiarySaving] = useState(false);
+  const [deleteBeneficiaryTarget, setDeleteBeneficiaryTarget] =
+    useState<Beneficiary | null>(null);
+  const [deleteBeneficiaryReason, setDeleteBeneficiaryReason] = useState("");
+  const [deleteBeneficiaryError, setDeleteBeneficiaryError] = useState<
+    string | null
+  >(null);
+  const [deleteBeneficiarySaving, setDeleteBeneficiarySaving] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState<OptionsData | null>(
     null,
   );
@@ -276,6 +306,7 @@ export default function DataPenerimaManfaat() {
     setDetailTotal(0);
     setDetailPage(1);
     setDetailError(null);
+    setDetailNotice(null);
     setDetailLoading(true);
     if (!categoryOptions) {
       api
@@ -328,6 +359,144 @@ export default function DataPenerimaManfaat() {
   const closeDetail = () => {
     detailRequestRef.current += 1;
     setDetailRow(null);
+    setDetailNotice(null);
+  };
+
+  /** Terapkan baris penerima yang baru diubah ke daftar yang sedang tampil. */
+  const applyUpdatedBeneficiary = (updated: Beneficiary) => {
+    setDetailRows((prev) =>
+      prev.map((row) => (row.id === updated.id ? updated : row)),
+    );
+  };
+
+  const openEditBeneficiary = (row: Beneficiary) => {
+    setEditBeneficiary(row);
+    setEditBeneficiaryForm({
+      nama: row.nama ?? "",
+      kategori: row.kategori ?? "",
+      kelas:
+        row.kelas === null || row.kelas === undefined ? "" : String(row.kelas),
+      status: row.status ?? "aktif",
+      alasan: "",
+    });
+    setEditBeneficiaryError(null);
+  };
+
+  const submitEditBeneficiary = async () => {
+    if (!editBeneficiary) return;
+    if (!editBeneficiaryForm.nama.trim()) {
+      setEditBeneficiaryError(t("detail.editBeneficiary.errorNama"));
+      return;
+    }
+    if (!editBeneficiaryForm.kategori) {
+      setEditBeneficiaryError(t("detail.editBeneficiary.errorKategori"));
+      return;
+    }
+    if (!editBeneficiaryForm.alasan.trim()) {
+      setEditBeneficiaryError(t("detail.editBeneficiary.errorAlasan"));
+      return;
+    }
+    const needsKelas = KELAS_KATEGORI.includes(editBeneficiaryForm.kategori);
+    const kelasNum = Number(editBeneficiaryForm.kelas);
+    const kelasValue =
+      needsKelas && editBeneficiaryForm.kelas !== "" ? kelasNum : null;
+    if (
+      needsKelas &&
+      editBeneficiaryForm.kelas !== "" &&
+      (!Number.isInteger(kelasNum) || kelasNum < 1 || kelasNum > 12)
+    ) {
+      setEditBeneficiaryError(t("detail.editBeneficiary.errorKelas"));
+      return;
+    }
+    setEditBeneficiarySaving(true);
+    setEditBeneficiaryError(null);
+    try {
+      const updated = await api.updateBeneficiary(editBeneficiary.id, {
+        institution_id: editBeneficiary.institution_id,
+        nama: editBeneficiaryForm.nama.trim(),
+        nik: editBeneficiary.nik,
+        nisn: editBeneficiary.nisn,
+        jenis_kelamin: editBeneficiary.jenis_kelamin,
+        kategori: editBeneficiaryForm.kategori,
+        kelas: kelasValue,
+        jurusan: editBeneficiary.jurusan,
+        status: editBeneficiaryForm.status,
+        bulan: editBeneficiary.bulan,
+        tahun: editBeneficiary.tahun,
+        keterangan: editBeneficiary.keterangan,
+        alasan: editBeneficiaryForm.alasan.trim(),
+      });
+      applyUpdatedBeneficiary(updated);
+      setDetailNotice(t("detail.row.updated", { nama: updated.nama }));
+      setEditBeneficiary(null);
+    } catch (err) {
+      setEditBeneficiaryError((err as Error).message);
+    } finally {
+      setEditBeneficiarySaving(false);
+    }
+  };
+
+  /** Toggle cepat aktif ↔ nonaktif; pindah/lulus ikut kembali aktif. */
+  const toggleBeneficiaryStatus = async (row: Beneficiary) => {
+    if (rowBusyId !== null) return;
+    const nextStatus = row.status === "aktif" ? "non_aktif" : "aktif";
+    setRowBusyId(row.id);
+    setDetailError(null);
+    try {
+      const updated = await api.updateBeneficiary(row.id, {
+        institution_id: row.institution_id,
+        nama: row.nama,
+        nik: row.nik,
+        nisn: row.nisn,
+        jenis_kelamin: row.jenis_kelamin,
+        kategori: row.kategori,
+        kelas: row.kelas,
+        jurusan: row.jurusan,
+        status: nextStatus,
+        bulan: row.bulan,
+        tahun: row.tahun,
+        keterangan: row.keterangan,
+        alasan: t("detail.row.toggleReason"),
+      });
+      applyUpdatedBeneficiary(updated);
+      setDetailNotice(t("detail.row.updated", { nama: updated.nama }));
+    } catch (err) {
+      setDetailError((err as Error).message);
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  const openDeleteBeneficiary = (row: Beneficiary) => {
+    setDeleteBeneficiaryTarget(row);
+    setDeleteBeneficiaryReason("");
+    setDeleteBeneficiaryError(null);
+  };
+
+  const confirmDeleteBeneficiary = async () => {
+    if (!deleteBeneficiaryTarget) return;
+    if (!deleteBeneficiaryReason.trim()) {
+      setDeleteBeneficiaryError(t("detail.deleteBeneficiary.errorReason"));
+      return;
+    }
+    setDeleteBeneficiarySaving(true);
+    setDeleteBeneficiaryError(null);
+    try {
+      await api.deleteBeneficiary(
+        deleteBeneficiaryTarget.id,
+        deleteBeneficiaryReason.trim(),
+      );
+      const target = deleteBeneficiaryTarget;
+      setDetailRows((prev) => prev.filter((row) => row.id !== target.id));
+      setDetailTotal((prev) => Math.max(0, prev - 1));
+      setDetailNotice(t("detail.row.deleted", { nama: target.nama }));
+      setDeleteBeneficiaryTarget(null);
+      setDeleteBeneficiaryReason("");
+    } catch (err) {
+      setDeleteBeneficiaryError((err as Error).message);
+    } finally {
+      setDeleteBeneficiarySaving(false);
+    }
   };
 
   const openEditFromDetail = () => {
@@ -1189,7 +1358,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
           if (!open) closeDetail();
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{detailRow?.nama}</DialogTitle>
             <DialogDescription>
@@ -1237,6 +1406,12 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                 </p>
               </div>
 
+              {detailNotice && (
+                <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-500/10 dark:text-green-300">
+                  {detailNotice}
+                </div>
+              )}
+
               <div>
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold text-gray-800 dark:text-white/90">
@@ -1273,22 +1448,99 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                           {t("detail.groupCount", { count: rows.length })}
                         </span>
                       </div>
-                      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {rows.map((row) => (
-                          <li key={row.id} className="py-2">
-                            <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-                              {row.nama}
-                            </p>
-                            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                              {kategoriLabel(row.kategori)}
-                              {row.kelas !== null &&
-                                row.kelas !== undefined &&
-                                ` · ${t("detail.kelas", { kelas: row.kelas })}`}
-                              {` · ${statusLabel(row.status)}`}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[560px] text-sm">
+                          <thead>
+                            <tr className="border-b border-gray-200 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                              <th className="py-2 pe-2 text-start font-semibold">
+                                {t("detail.table.nama")}
+                              </th>
+                              <th className="py-2 pe-2 text-start font-semibold">
+                                {t("detail.table.kategori")}
+                              </th>
+                              <th className="py-2 pe-2 text-start font-semibold">
+                                {t("detail.table.kelas")}
+                              </th>
+                              <th className="py-2 pe-2 text-start font-semibold">
+                                {t("detail.table.status")}
+                              </th>
+                              <th className="py-2 text-end font-semibold">
+                                {t("detail.table.aksi")}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map((row) => (
+                              <tr
+                                key={row.id}
+                                className="border-b border-gray-100 dark:border-gray-800"
+                              >
+                                <td className="py-2 pe-2 font-medium text-gray-800 dark:text-white/90">
+                                  {row.nama}
+                                </td>
+                                <td className="py-2 pe-2 text-gray-500 dark:text-gray-400">
+                                  {kategoriLabel(row.kategori)}
+                                </td>
+                                <td className="py-2 pe-2 text-gray-500 tabular-nums dark:text-gray-400">
+                                  {row.kelas ?? "—"}
+                                </td>
+                                <td className="py-2 pe-2">
+                                  <Badge
+                                    size="sm"
+                                    variant="light"
+                                    color={
+                                      row.status === "aktif"
+                                        ? "success"
+                                        : row.status === "non_aktif"
+                                          ? "error"
+                                          : "warning"
+                                    }
+                                  >
+                                    {statusLabel(row.status)}
+                                  </Badge>
+                                </td>
+                                <td className="py-2">
+                                  <div className="flex justify-end gap-1.5">
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      disabled={rowBusyId !== null}
+                                      onClick={() => openEditBeneficiary(row)}
+                                    >
+                                      {t("detail.row.edit")}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      disabled={rowBusyId !== null}
+                                      onClick={() =>
+                                        void toggleBeneficiaryStatus(row)
+                                      }
+                                    >
+                                      {row.status === "aktif"
+                                        ? t("detail.row.deactivate")
+                                        : t("detail.row.activate")}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="destructive"
+                                      disabled={rowBusyId !== null}
+                                      onClick={() =>
+                                        openDeleteBeneficiary(row)
+                                      }
+                                    >
+                                      {t("detail.row.delete")}
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   ))}
                   {detailRows.length > 0 && detailRows.length < detailTotal && (
@@ -1315,6 +1567,219 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                 </Button>
                 <Button type="button" onClick={openEditFromDetail}>
                   {t("detail.edit")}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={editBeneficiary !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditBeneficiary(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("detail.editBeneficiary.title")}</DialogTitle>
+            <DialogDescription>
+              {editBeneficiary
+                ? t("detail.editBeneficiary.description", {
+                    nama: editBeneficiary.nama,
+                    institution: detailRow?.nama ?? "",
+                  })
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {editBeneficiary && (
+            <div className="space-y-4">
+              {editBeneficiaryError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-500/10 dark:text-red-300">
+                  {editBeneficiaryError}
+                </div>
+              )}
+              <Field>
+                <FieldLabel htmlFor="edit-beneficiary-nama">
+                  {t("detail.editBeneficiary.nama")}
+                </FieldLabel>
+                <Input
+                  id="edit-beneficiary-nama"
+                  value={editBeneficiaryForm.nama}
+                  onChange={(event) =>
+                    setEditBeneficiaryForm((prev) => ({
+                      ...prev,
+                      nama: event.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field>
+                  <FieldLabel htmlFor="edit-beneficiary-kategori">
+                    {t("detail.editBeneficiary.kategori")}
+                  </FieldLabel>
+                  <select
+                    id="edit-beneficiary-kategori"
+                    className={selectClass}
+                    value={editBeneficiaryForm.kategori}
+                    onChange={(event) =>
+                      setEditBeneficiaryForm((prev) => ({
+                        ...prev,
+                        kategori: event.target.value,
+                      }))
+                    }
+                  >
+                    {(categoryOptions?.penerima ?? []).map((item) => (
+                      <option key={item.kode} value={item.kode}>
+                        {item.nama}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {KELAS_KATEGORI.includes(editBeneficiaryForm.kategori) && (
+                  <Field>
+                    <FieldLabel htmlFor="edit-beneficiary-kelas">
+                      {t("detail.editBeneficiary.kelas")}
+                    </FieldLabel>
+                    <Input
+                      id="edit-beneficiary-kelas"
+                      type="number"
+                      min={1}
+                      max={12}
+                      inputMode="numeric"
+                      value={editBeneficiaryForm.kelas}
+                      onChange={(event) =>
+                        setEditBeneficiaryForm((prev) => ({
+                          ...prev,
+                          kelas: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                )}
+              </div>
+              <Field>
+                <FieldLabel htmlFor="edit-beneficiary-status">
+                  {t("detail.editBeneficiary.status")}
+                </FieldLabel>
+                <select
+                  id="edit-beneficiary-status"
+                  className={selectClass}
+                  value={editBeneficiaryForm.status}
+                  onChange={(event) =>
+                    setEditBeneficiaryForm((prev) => ({
+                      ...prev,
+                      status: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="aktif">{t("detail.status.aktif")}</option>
+                  <option value="non_aktif">
+                    {t("detail.status.non_aktif")}
+                  </option>
+                  <option value="pindah">{t("detail.status.pindah")}</option>
+                  <option value="lulus">{t("detail.status.lulus")}</option>
+                </select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="edit-beneficiary-alasan">
+                  {t("detail.editBeneficiary.alasan")}
+                </FieldLabel>
+                <Textarea
+                  id="edit-beneficiary-alasan"
+                  value={editBeneficiaryForm.alasan}
+                  onChange={(event) =>
+                    setEditBeneficiaryForm((prev) => ({
+                      ...prev,
+                      alasan: event.target.value,
+                    }))
+                  }
+                  placeholder={t("detail.editBeneficiary.alasanPlaceholder")}
+                />
+              </Field>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditBeneficiary(null)}
+                >
+                  {t("detail.editBeneficiary.cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={editBeneficiarySaving}
+                  onClick={() => void submitEditBeneficiary()}
+                >
+                  {editBeneficiarySaving
+                    ? t("detail.editBeneficiary.saving")
+                    : t("detail.editBeneficiary.save")}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteBeneficiaryTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteBeneficiaryTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("detail.deleteBeneficiary.title")}</DialogTitle>
+            <DialogDescription>
+              {deleteBeneficiaryTarget
+                ? t("detail.deleteBeneficiary.confirm", {
+                    nama: deleteBeneficiaryTarget.nama,
+                  })
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteBeneficiaryTarget && (
+            <div className="space-y-4">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {t("detail.deleteBeneficiary.warning")}
+              </p>
+              {deleteBeneficiaryError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-500/10 dark:text-red-300">
+                  {deleteBeneficiaryError}
+                </div>
+              )}
+              <Field>
+                <FieldLabel htmlFor="delete-beneficiary-alasan">
+                  {t("detail.deleteBeneficiary.reason")}
+                </FieldLabel>
+                <Textarea
+                  id="delete-beneficiary-alasan"
+                  value={deleteBeneficiaryReason}
+                  onChange={(event) =>
+                    setDeleteBeneficiaryReason(event.target.value)
+                  }
+                  placeholder={t("detail.deleteBeneficiary.reasonPlaceholder")}
+                />
+              </Field>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDeleteBeneficiaryTarget(null)}
+                >
+                  {t("detail.deleteBeneficiary.cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={
+                    deleteBeneficiarySaving || !deleteBeneficiaryReason.trim()
+                  }
+                  onClick={() => void confirmDeleteBeneficiary()}
+                >
+                  {deleteBeneficiarySaving
+                    ? t("detail.deleteBeneficiary.deleting")
+                    : t("detail.deleteBeneficiary.confirmButton")}
                 </Button>
               </DialogFooter>
             </div>

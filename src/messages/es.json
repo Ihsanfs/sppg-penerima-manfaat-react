@@ -1101,6 +1101,50 @@
         "non_aktif": "Inactivo",
         "pindah": "Trasladado",
         "lulus": "Graduado"
+      },
+      "table": {
+        "nama": "Nombre",
+        "kategori": "Categoría",
+        "kelas": "Clase",
+        "status": "Estado",
+        "aksi": "Acciones"
+      },
+      "row": {
+        "edit": "Editar",
+        "deactivate": "Desactivar",
+        "activate": "Activar",
+        "delete": "Eliminar",
+        "updated": "Datos del beneficiario {nama} actualizados.",
+        "deleted": "Beneficiario {nama} eliminado.",
+        "toggleReason": "Estado cambiado desde el detalle de la institución."
+      },
+      "editBeneficiary": {
+        "title": "Editar beneficiario",
+        "description": "Editar datos de {nama} ({institution}).",
+        "nama": "Nombre",
+        "kategori": "Categoría",
+        "kelas": "Clase",
+        "status": "Estado",
+        "alasan": "Motivo del cambio (obligatorio)",
+        "alasanPlaceholder": "Explique el motivo del cambio de datos...",
+        "save": "Guardar cambios",
+        "saving": "Guardando...",
+        "cancel": "Cancelar",
+        "errorNama": "El nombre es obligatorio.",
+        "errorKategori": "La categoría es obligatoria.",
+        "errorAlasan": "El motivo del cambio es obligatorio.",
+        "errorKelas": "La clase debe ser un número del 1 al 12."
+      },
+      "deleteBeneficiary": {
+        "title": "Eliminar beneficiario",
+        "confirm": "¿Seguro que desea eliminar al beneficiario {nama}?",
+        "warning": "Esta acción no se puede deshacer. La eliminación quedará registrada en el historial de cambios.",
+        "reason": "Motivo de la eliminación (obligatorio)",
+        "reasonPlaceholder": "Explique el motivo de la eliminación...",
+        "errorReason": "El motivo de la eliminación es obligatorio.",
+        "confirmButton": "Eliminar",
+        "deleting": "Eliminando...",
+        "cancel": "Cancelar"
       }
     }
   }

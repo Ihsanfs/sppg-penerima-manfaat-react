@@ -1117,6 +1117,50 @@
         "non_aktif": "Non aktif",
         "pindah": "Pindah",
         "lulus": "Lulus"
+      },
+      "table": {
+        "nama": "Nama",
+        "kategori": "Kategori",
+        "kelas": "Kelas",
+        "status": "Status",
+        "aksi": "Aksi"
+      },
+      "row": {
+        "edit": "Ubah",
+        "deactivate": "Nonaktifkan",
+        "activate": "Aktifkan",
+        "delete": "Hapus",
+        "updated": "Data penerima {nama} diperbarui.",
+        "deleted": "Penerima {nama} dihapus.",
+        "toggleReason": "Status diubah dari detail lembaga."
+      },
+      "editBeneficiary": {
+        "title": "Ubah Penerima",
+        "description": "Ubah data {nama} ({institution}).",
+        "nama": "Nama",
+        "kategori": "Kategori",
+        "kelas": "Kelas",
+        "status": "Status",
+        "alasan": "Alasan Perubahan (wajib)",
+        "alasanPlaceholder": "Jelaskan alasan perubahan data penerima...",
+        "save": "Simpan Perubahan",
+        "saving": "Menyimpan...",
+        "cancel": "Batal",
+        "errorNama": "Nama wajib diisi.",
+        "errorKategori": "Kategori wajib dipilih.",
+        "errorAlasan": "Alasan perubahan wajib diisi.",
+        "errorKelas": "Kelas harus berupa angka 1–12."
+      },
+      "deleteBeneficiary": {
+        "title": "Hapus Penerima",
+        "confirm": "Yakin hapus penerima {nama}?",
+        "warning": "Tindakan ini tidak bisa dibatalkan. Penghapusan akan dicatat pada Riwayat Perubahan.",
+        "reason": "Alasan Penghapusan (wajib)",
+        "reasonPlaceholder": "Jelaskan alasan penghapusan data...",
+        "errorReason": "Alasan penghapusan wajib diisi.",
+        "confirmButton": "Hapus",
+        "deleting": "Menghapus...",
+        "cancel": "Batal"
       }
     }
   }

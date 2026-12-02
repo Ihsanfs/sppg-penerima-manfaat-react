@@ -1101,6 +1101,50 @@
         "non_aktif": "Inaktiv",
         "pindah": "Versetzt",
         "lulus": "Absolviert"
+      },
+      "table": {
+        "nama": "Name",
+        "kategori": "Kategorie",
+        "kelas": "Klasse",
+        "status": "Status",
+        "aksi": "Aktionen"
+      },
+      "row": {
+        "edit": "Bearbeiten",
+        "deactivate": "Deaktivieren",
+        "activate": "Aktivieren",
+        "delete": "Löschen",
+        "updated": "Daten von {nama} aktualisiert.",
+        "deleted": "Leistungsempfänger {nama} gelöscht.",
+        "toggleReason": "Status aus den Einrichtungsdetails geändert."
+      },
+      "editBeneficiary": {
+        "title": "Empfänger bearbeiten",
+        "description": "Daten von {nama} ({institution}) bearbeiten.",
+        "nama": "Name",
+        "kategori": "Kategorie",
+        "kelas": "Klasse",
+        "status": "Status",
+        "alasan": "Grund der Änderung (erforderlich)",
+        "alasanPlaceholder": "Grund der Datenänderung erläutern...",
+        "save": "Änderungen speichern",
+        "saving": "Wird gespeichert...",
+        "cancel": "Abbrechen",
+        "errorNama": "Name ist erforderlich.",
+        "errorKategori": "Kategorie ist erforderlich.",
+        "errorAlasan": "Grund der Änderung ist erforderlich.",
+        "errorKelas": "Die Klasse muss eine Zahl zwischen 1 und 12 sein."
+      },
+      "deleteBeneficiary": {
+        "title": "Empfänger löschen",
+        "confirm": "Leistungsempfänger {nama} wirklich löschen?",
+        "warning": "Diese Aktion kann nicht rückgängig gemacht werden. Die Löschung wird im Änderungsverlauf protokolliert.",
+        "reason": "Grund der Löschung (erforderlich)",
+        "reasonPlaceholder": "Grund der Löschung erläutern...",
+        "errorReason": "Grund der Löschung ist erforderlich.",
+        "confirmButton": "Löschen",
+        "deleting": "Wird gelöscht...",
+        "cancel": "Abbrechen"
       }
     }
   }
