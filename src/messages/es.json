@@ -1056,7 +1056,7 @@
     }
   },
   "dataPenerimaManfaat": {
-    "archiveEditHint": "Haz clic en el nombre de una institución para editar sus datos.",
+    "archiveEditHint": "Haz clic en el nombre de una institución para ver sus beneficiarios y editar sus datos.",
     "editDetail": {
       "title": "Editar datos de la institución",
       "description": "Edita la cantidad de beneficiarios de {institution} para el {tanggal}.",
@@ -1080,6 +1080,28 @@
       "bumil": "Embarazadas",
       "busui": "Madres lactantes",
       "kader": "Cuadros"
+    },
+    "detail": {
+      "description": "Lista de beneficiarios de {institution} para el {tanggal}.",
+      "summary": "Resumen del archivo",
+      "listTitle": "Lista de beneficiarios",
+      "showing": "Mostrando {shown} de {total} beneficiarios",
+      "groupCount": "{count} beneficiarios",
+      "loadMore": "Cargar más",
+      "close": "Cerrar",
+      "edit": "Editar datos",
+      "empty": "Aún no hay beneficiarios para esta institución.",
+      "loading": "Cargando la lista de beneficiarios…",
+      "error": "No se pudo cargar la lista de beneficiarios.",
+      "liveNote": "La lista siguiente proviene de los datos actuales de beneficiarios; las cifras del resumen provienen del archivo de esta fecha.",
+      "kelas": "Clase {kelas}",
+      "total": "Total",
+      "status": {
+        "aktif": "Activo",
+        "non_aktif": "Inactivo",
+        "pindah": "Trasladado",
+        "lulus": "Graduado"
+      }
     }
   }
 }

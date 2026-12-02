@@ -18,11 +18,13 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useTranslations } from "@/i18n";
 import type {
+  Beneficiary,
   DailyReportDetailKey,
   DataPenerimaManfaatData,
+  OptionsData,
   SnapshotInstitution,
 } from "@/pages/sppg/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const GRUP_URUTAN = [
   "tk_paud",
@@ -149,6 +151,9 @@ const DETAIL_KEYS: DailyReportDetailKey[] = [
   "kader",
 ];
 
+/** Jumlah baris penerima yang dimuat per halaman dialog detail lembaga. */
+const DETAIL_PAGE_SIZE = 100;
+
 /** Rincian yang bisa diubah untuk satu baris lembaga, mengikuti kolom tabel. */
 function editableFields(row: SnapshotInstitution): DailyReportDetailKey[] {
   if (row.tipe === "posyandu") return ["balita", "bumil", "busui", "kader"];
@@ -196,6 +201,16 @@ export default function DataPenerimaManfaat() {
   const t = useTranslations("dataPenerimaManfaat");
   const [editRow, setEditRow] = useState<SnapshotInstitution | null>(null);
   const [editSaving, setEditSaving] = useState(false);
+  const [detailRow, setDetailRow] = useState<SnapshotInstitution | null>(null);
+  const [detailRows, setDetailRows] = useState<Beneficiary[]>([]);
+  const [detailTotal, setDetailTotal] = useState(0);
+  const [detailPage, setDetailPage] = useState(1);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [categoryOptions, setCategoryOptions] = useState<OptionsData | null>(
+    null,
+  );
+  const detailRequestRef = useRef(0);
 
   const detailSchema = useMemo(
     () => buildDetailSchema(t("editDetail.invalidNumber")),
@@ -238,6 +253,106 @@ export default function DataPenerimaManfaat() {
     );
     setEditRow(row);
   };
+
+  const kategoriLabel = (kode: string) =>
+    categoryOptions?.penerima.find((item) => item.kode === kode)?.nama ?? kode;
+
+  const statusLabel = (status: string) => {
+    const known: Record<string, string> = {
+      aktif: t("detail.status.aktif"),
+      non_aktif: t("detail.status.non_aktif"),
+      pindah: t("detail.status.pindah"),
+      lulus: t("detail.status.lulus"),
+    };
+    return known[status] ?? status;
+  };
+
+  /** Buka dialog detail lembaga dan muat halaman pertama daftar penerimanya. */
+  const openDetail = (row: SnapshotInstitution) => {
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+    setDetailRow(row);
+    setDetailRows([]);
+    setDetailTotal(0);
+    setDetailPage(1);
+    setDetailError(null);
+    setDetailLoading(true);
+    if (!categoryOptions) {
+      api
+        .options()
+        .then((result) => setCategoryOptions(result))
+        .catch(() => undefined);
+    }
+    api
+      .beneficiariesByInstitution(row.id, 1, DETAIL_PAGE_SIZE)
+      .then((result) => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailRows(result.data);
+        setDetailTotal(result.total);
+        setDetailPage(result.page);
+      })
+      .catch((err: Error) => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailError(err.message);
+      })
+      .finally(() => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailLoading(false);
+      });
+  };
+
+  const loadMoreDetail = () => {
+    if (!detailRow || detailLoading) return;
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+    const nextPage = detailPage + 1;
+    setDetailLoading(true);
+    api
+      .beneficiariesByInstitution(detailRow.id, nextPage, DETAIL_PAGE_SIZE)
+      .then((result) => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailRows((prev) => [...prev, ...result.data]);
+        setDetailTotal(result.total);
+        setDetailPage(result.page);
+      })
+      .catch((err: Error) => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailError(err.message);
+      })
+      .finally(() => {
+        if (detailRequestRef.current !== requestId) return;
+        setDetailLoading(false);
+      });
+  };
+
+  const closeDetail = () => {
+    detailRequestRef.current += 1;
+    setDetailRow(null);
+  };
+
+  const openEditFromDetail = () => {
+    if (!detailRow) return;
+    const row = detailRow;
+    closeDetail();
+    openEdit(row);
+  };
+
+  /** Daftar penerima yang sudah dimuat, dikelompokkan per kategori. */
+  const detailGroups = useMemo(() => {
+    const order = categoryOptions?.penerima.map((item) => item.kode) ?? [];
+    const groups = new Map<string, Beneficiary[]>();
+    for (const row of detailRows) {
+      const list = groups.get(row.kategori) ?? [];
+      list.push(row);
+      groups.set(row.kategori, list);
+    }
+    const last = Number.MAX_SAFE_INTEGER;
+    return [...groups.entries()].sort(([a], [b]) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? last : ia) - (ib === -1 ? last : ib);
+    });
+  }, [detailRows, categoryOptions]);
 
   const watchedDetail = useWatch({ control: editForm.control });
   const editTotal = editRow
@@ -283,7 +398,7 @@ export default function DataPenerimaManfaat() {
     isArchiveSaved ? (
       <button
         type="button"
-        onClick={() => openEdit(row)}
+        onClick={() => openDetail(row)}
         className="font-semibold text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
       >
         {row.nama}
@@ -1064,6 +1179,145 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                 </Button>
               </DialogFooter>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={detailRow !== null}
+        onOpenChange={(open) => {
+          if (!open) closeDetail();
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{detailRow?.nama}</DialogTitle>
+            <DialogDescription>
+              {detailRow
+                ? t("detail.description", {
+                    institution: detailRow.nama,
+                    tanggal: formatShort(data?.tanggal ?? tanggal),
+                  })
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {detailRow && (
+            <div className="space-y-4">
+              <div className="rounded-lg bg-gray-50 px-3 py-2.5 dark:bg-white/5">
+                <p className="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                  {t("detail.summary")}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+                  {DETAIL_KEYS.filter(
+                    (key) => n(detailRow.rincian?.[key]) > 0,
+                  ).map((key) => (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-2 text-sm"
+                    >
+                      <span className="text-gray-500 dark:text-gray-400">
+                        {t(`fields.${key}`)}
+                      </span>
+                      <span className="font-bold text-gray-800 tabular-nums dark:text-white/90">
+                        {n(detailRow.rincian?.[key])}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-bold text-gray-700 dark:text-gray-200">
+                      {t("detail.total")}
+                    </span>
+                    <span className="font-extrabold text-gray-800 tabular-nums dark:text-white/90">
+                      {n(detailRow.total)}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-2 text-[0.7rem] text-gray-500 dark:text-gray-400">
+                  {t("detail.liveNote")}
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold text-gray-800 dark:text-white/90">
+                    {t("detail.listTitle")}
+                  </h3>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {t("detail.showing", {
+                      shown: detailRows.length,
+                      total: detailTotal,
+                    })}
+                  </span>
+                </div>
+                <div className="mt-2 custom-scrollbar max-h-[45vh] space-y-4 overflow-y-auto pe-1">
+                  {detailLoading && detailRows.length === 0 && <LoadingState />}
+                  {detailError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-500/10 dark:text-red-300">
+                      {detailError}
+                    </div>
+                  )}
+                  {!detailLoading &&
+                    detailRows.length === 0 &&
+                    !detailError && (
+                      <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                        {t("detail.empty")}
+                      </p>
+                    )}
+                  {detailGroups.map(([kode, rows]) => (
+                    <div key={kode}>
+                      <div className="flex items-center justify-between border-b border-gray-200 pb-1 dark:border-gray-700">
+                        <span className="text-sm font-bold text-gray-800 dark:text-white/90">
+                          {kategoriLabel(kode)}
+                        </span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          {t("detail.groupCount", { count: rows.length })}
+                        </span>
+                      </div>
+                      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {rows.map((row) => (
+                          <li key={row.id} className="py-2">
+                            <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                              {row.nama}
+                            </p>
+                            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                              {kategoriLabel(row.kategori)}
+                              {row.kelas !== null &&
+                                row.kelas !== undefined &&
+                                ` · ${t("detail.kelas", { kelas: row.kelas })}`}
+                              {` · ${statusLabel(row.status)}`}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                  {detailRows.length > 0 && detailRows.length < detailTotal && (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      disabled={detailLoading}
+                      onClick={loadMoreDetail}
+                    >
+                      {t("detail.loadMore")}
+                    </Button>
+                  )}
+                  {detailLoading && detailRows.length > 0 && (
+                    <p className="py-1 text-center text-xs text-gray-500 dark:text-gray-400">
+                      {t("detail.loading")}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeDetail}>
+                  {t("detail.close")}
+                </Button>
+                <Button type="button" onClick={openEditFromDetail}>
+                  {t("detail.edit")}
+                </Button>
+              </DialogFooter>
+            </div>
           )}
         </DialogContent>
       </Dialog>

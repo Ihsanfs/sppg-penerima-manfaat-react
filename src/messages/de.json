@@ -1056,7 +1056,7 @@
     }
   },
   "dataPenerimaManfaat": {
-    "archiveEditHint": "Klicken Sie auf den Namen einer Einrichtung, um ihre Daten zu bearbeiten.",
+    "archiveEditHint": "Klicken Sie auf den Namen einer Einrichtung, um ihre Leistungsempfänger anzuzeigen und ihre Daten zu bearbeiten.",
     "editDetail": {
       "title": "Einrichtungsdaten bearbeiten",
       "description": "Bearbeiten Sie die Anzahl der Leistungsempfänger von {institution} am {tanggal}.",
@@ -1080,6 +1080,28 @@
       "bumil": "Schwangere",
       "busui": "Stillende Mütter",
       "kader": "Kader"
+    },
+    "detail": {
+      "description": "Liste der Leistungsempfänger von {institution} für den {tanggal}.",
+      "summary": "Archivübersicht",
+      "listTitle": "Liste der Leistungsempfänger",
+      "showing": "{shown} von {total} Leistungsempfängern werden angezeigt",
+      "groupCount": "{count} Leistungsempfänger",
+      "loadMore": "Mehr laden",
+      "close": "Schließen",
+      "edit": "Daten bearbeiten",
+      "empty": "Für diese Einrichtung gibt es noch keine Leistungsempfänger.",
+      "loading": "Liste der Leistungsempfänger wird geladen…",
+      "error": "Die Liste der Leistungsempfänger konnte nicht geladen werden.",
+      "liveNote": "Die Liste unten stammt aus den aktuellen Empfängerdaten; die Zahlen der Übersicht stammen aus dem Archiv dieses Datums.",
+      "kelas": "Klasse {kelas}",
+      "total": "Gesamt",
+      "status": {
+        "aktif": "Aktiv",
+        "non_aktif": "Inaktiv",
+        "pindah": "Versetzt",
+        "lulus": "Absolviert"
+      }
     }
   }
 }

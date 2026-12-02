@@ -1072,7 +1072,7 @@
     }
   },
   "dataPenerimaManfaat": {
-    "archiveEditHint": "Klik nama lembaga untuk mengubah rinciannya.",
+    "archiveEditHint": "Klik nama lembaga untuk melihat daftar penerima dan mengubah rinciannya.",
     "editDetail": {
       "title": "Ubah Rincian Lembaga",
       "description": "Ubah jumlah penerima manfaat {institution} untuk tanggal {tanggal}.",
@@ -1096,6 +1096,28 @@
       "bumil": "Ibu Hamil",
       "busui": "Ibu Menyusui",
       "kader": "Kader"
+    },
+    "detail": {
+      "description": "Daftar penerima manfaat {institution} untuk tanggal {tanggal}.",
+      "summary": "Ringkasan arsip",
+      "listTitle": "Daftar Penerima",
+      "showing": "Menampilkan {shown} dari {total} penerima",
+      "groupCount": "{count} penerima",
+      "loadMore": "Muat lagi",
+      "close": "Tutup",
+      "edit": "Ubah Rincian",
+      "empty": "Belum ada penerima manfaat untuk lembaga ini.",
+      "loading": "Memuat daftar penerima…",
+      "error": "Gagal memuat daftar penerima.",
+      "liveNote": "Daftar di bawah ini diambil dari data penerima saat ini; angka ringkasan berasal dari arsip tanggal ini.",
+      "kelas": "Kelas {kelas}",
+      "total": "Total",
+      "status": {
+        "aktif": "Aktif",
+        "non_aktif": "Non aktif",
+        "pindah": "Pindah",
+        "lulus": "Lulus"
+      }
     }
   }
 }
