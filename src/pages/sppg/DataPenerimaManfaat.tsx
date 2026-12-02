@@ -559,15 +559,20 @@ export default function DataPenerimaManfaat() {
   }, [detailRows, categoryOptions]);
 
   /**
-   * Nomor urut tiap baris penerima (1-based) mengikuti urutan daftar yang
-   * sedang dimuat: berlanjut antar halaman dan mengikuti urutan hasil
-   * pencarian saat pencarian aktif.
+   * Nomor urut tiap baris penerima (1-based) di dalam kelompok kategorinya
+   * masing-masing: tiap kelompok mulai lagi dari 1 lalu increment (1, 2, 3…).
+   * Karena detailRows menampung semua halaman yang sudah dimuat, nomor dalam
+   * satu kelompok berlanjut antar halaman "Muat lagi"; saat pencarian aktif
+   * nomor mengikuti urutan hasil pencarian.
    */
   const detailRowNumbers = useMemo(() => {
     const numbers = new Map<number, number>();
-    detailRows.forEach((row, index) => {
-      numbers.set(row.id, index + 1);
-    });
+    const perGroup = new Map<string, number>();
+    for (const row of detailRows) {
+      const next = (perGroup.get(row.kategori) ?? 0) + 1;
+      perGroup.set(row.kategori, next);
+      numbers.set(row.id, next);
+    }
     return numbers;
   }, [detailRows]);
 
