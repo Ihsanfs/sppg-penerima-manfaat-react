@@ -47,6 +47,10 @@ const STATUS_LABEL: Record<string, string> = {
   lulus: "Lulus",
 };
 
+// Ukuran satu halaman tabel — sama dengan pageSize DataTable; dipakai juga
+// untuk menghitung nomor global (halaman 2 mulai 11) dan jumlah halaman.
+const PAGE_SIZE = 10;
+
 type FormState = {
   institution_id: string;
   nama: string;
@@ -168,10 +172,20 @@ export default function Beneficiaries() {
   const listRequestId = useRef(0);
   const listFilterReady = useRef(false);
 
+  // Paginasi server-side: hanya halaman yang sedang tampil yang dimuat
+  // (SATU request kecil per halaman); total berasal dari respons server.
+  const [pageIndex, setPageIndex] = useState(0);
+  const [total, setTotal] = useState(0);
+
   // Pilihan checkbox untuk hapus massal (disimpan per id agar tetap terpilih
   // saat pindah halaman; dikosongkan saat filter/pencarian berubah).
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(
     new Set(),
+  );
+  // Nama penerima yang terpilih, per id — dipakai dialog hapus massal untuk
+  // menampilkan nama dari halaman lain (rows hanya berisi halaman tampil).
+  const [selectedNames, setSelectedNames] = useState<Record<number, string>>(
+    {},
   );
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteReason, setBulkDeleteReason] = useState("");
@@ -191,24 +205,69 @@ export default function Beneficiaries() {
   const [printOpen, setPrintOpen] = useState(false);
   const [printFilter, setPrintFilter] =
     useState<PrintFilter>(emptyPrintFilter);
+  const [printing, setPrinting] = useState(false);
 
-  // Memuat SELURUH baris yang cocok dengan filter/pencarian server-side
-  // (bukan hanya 100 baris pertama), agar pencarian dan filter mencakup
-  // semua data. Pilihan checkbox dikosongkan setiap daftar dimuat ulang.
-  const loadList = async (filter: ListFilter) => {
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setSelectedNames({});
+  };
+
+  // Memuat SATU halaman hasil dari server (page 0-based di sini, 1-based di
+  // API). Pilihan checkbox dipertahankan saat pindah halaman dan hanya
+  // dikosongkan bila clearSelection diminta (filter/pencarian berubah).
+  const loadList = async (
+    filter: ListFilter,
+    page = 0,
+    clearSelectionFlag = false,
+  ) => {
     const requestId = ++listRequestId.current;
     setListLoading(true);
     try {
-      const all = await api.beneficiariesList(filter);
+      const result = await api.beneficiariesPage({
+        ...filter,
+        page: page + 1,
+        limit: PAGE_SIZE,
+      });
       if (listRequestId.current !== requestId) return;
-      setRows(all);
-      setSelectedIds(new Set());
+      // Bila halaman yang diminta sudah kosong (mis. setelah hapus massal),
+      // mundur ke halaman terakhir yang masih berisi data.
+      if (
+        result.data.length === 0 &&
+        page > 0 &&
+        (result.total ?? 0) > 0
+      ) {
+        const lastPage = Math.max(
+          0,
+          Math.ceil((result.total ?? 0) / PAGE_SIZE) - 1,
+        );
+        if (lastPage !== page) {
+          const retry = await api.beneficiariesPage({
+            ...filter,
+            page: lastPage + 1,
+            limit: PAGE_SIZE,
+          });
+          if (listRequestId.current !== requestId) return;
+          setRows(retry.data);
+          setTotal(retry.total ?? 0);
+          setPageIndex(lastPage);
+          if (clearSelectionFlag) clearSelection();
+          return;
+        }
+      }
+      setRows(result.data);
+      setTotal(result.total ?? 0);
+      setPageIndex(page);
+      if (clearSelectionFlag) clearSelection();
     } catch (err) {
       if (listRequestId.current !== requestId) return;
       setError(err instanceof Error ? err.message : "Gagal memuat data.");
     } finally {
       if (listRequestId.current === requestId) setListLoading(false);
     }
+  };
+
+  const handlePageChange = (nextPageIndex: number) => {
+    void loadList(listFilter, nextPageIndex);
   };
 
   const load = async () => {
@@ -221,7 +280,7 @@ export default function Beneficiaries() {
       ]);
       setOptions(optionData);
       setProfile(profileData.data);
-      await loadList(emptyListFilter);
+      await loadList(emptyListFilter, 0, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat data.");
     } finally {
@@ -247,13 +306,14 @@ export default function Beneficiaries() {
   }, [searchInput]);
 
   // Muat ulang daftar setiap filter/pencarian berubah (lewati pemanggilan
-  // pertama — pemuatan awal sudah dilakukan load()).
+  // pertama — pemuatan awal sudah dilakukan load()): kembali ke halaman 1
+  // dan kosongkan pilihan checkbox.
   useEffect(() => {
     if (!listFilterReady.current) {
       listFilterReady.current = true;
       return;
     }
-    void loadList(listFilter);
+    void loadList(listFilter, 0, true);
   }, [listFilter]);
 
   const updateListFilter = (patch: Partial<ListFilter>) => {
@@ -280,6 +340,16 @@ export default function Beneficiaries() {
       else next.delete(id);
       return next;
     });
+    setSelectedNames((prev) => {
+      const next = { ...prev };
+      if (checked) {
+        const row = rows.find((item) => item.id === id);
+        if (row) next[id] = row.nama;
+      } else {
+        delete next[id];
+      }
+      return next;
+    });
   };
 
   const togglePageSelection = (ids: number[], checked: boolean) => {
@@ -287,6 +357,18 @@ export default function Beneficiaries() {
       const next = new Set(prev);
       if (checked) ids.forEach((id) => next.add(id));
       else ids.forEach((id) => next.delete(id));
+      return next;
+    });
+    setSelectedNames((prev) => {
+      const next = { ...prev };
+      if (checked) {
+        for (const id of ids) {
+          const row = rows.find((item) => item.id === id);
+          if (row) next[id] = row.nama;
+        }
+      } else {
+        for (const id of ids) delete next[id];
+      }
       return next;
     });
   };
@@ -320,11 +402,11 @@ export default function Beneficiaries() {
     setBulkDeleting(false);
     setBulkDeleteOpen(false);
     setBulkDeleteReason("");
-    setSelectedIds(new Set());
+    clearSelection();
     if (success > 0) setNotice(t("bulkDelete.deleted", { count: success }));
     if (failed > 0)
       setError(t("bulkDelete.partialFailed", { failed, total: ids.length }));
-    await loadList(listFilter);
+    await loadList(listFilter, pageIndex);
   };
 
   const openCreate = () => {
@@ -374,7 +456,7 @@ export default function Beneficiaries() {
       setNotice(`Penerima "${deleteTarget.nama}" dihapus.`);
       setDeleteTarget(null);
       setDeleteReason("");
-      await loadList(listFilter);
+      await loadList(listFilter, pageIndex);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menghapus data.");
     } finally {
@@ -437,7 +519,9 @@ export default function Beneficiaries() {
         setNotice("Penerima baru ditambahkan.");
       }
       setFormOpen(false);
-      await loadList(listFilter);
+      // Setelah tambah baru, baris baru berada di halaman 1 (urut id terbaru);
+      // setelah ubah, tetap di halaman yang sedang tampil.
+      await loadList(listFilter, editingId ? pageIndex : 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan data.");
     } finally {
@@ -474,9 +558,30 @@ export default function Beneficiaries() {
     return parts.join(" · ");
   };
 
-  const cetakPdf = () => {
+  // Cetak PDF memuat SELURUH baris yang cocok dengan filter dialog cetak
+  // (bukan hanya halaman yang sedang tampil). Pemuatan memakai batch
+  // maksimal 4 request bersamaan agar tidak membebani server — aksi ini
+  // dipicu pengguna dan jarang, jadi boleh memakan waktu beberapa detik.
+  const cetakPdf = async () => {
     const filter = printFilter;
-    const filtered = rows.filter((row) => {
+    setPrinting(true);
+    let loaded: Beneficiary[];
+    try {
+      loaded = await api.beneficiariesList({
+        status: filter.status === "semua" ? "" : filter.status,
+        kategori: filter.kategori,
+        jenis_kelamin: filter.jenis_kelamin,
+        institution_id: filter.institution_id,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memuat data untuk dicetak.",
+      );
+      setPrinting(false);
+      return;
+    }
+    setPrinting(false);
+    const filtered = loaded.filter((row) => {
       if (filter.status && filter.status !== "semua" && row.status !== filter.status)
         return false;
       if (filter.kategori && row.kategori !== filter.kategori) return false;
@@ -644,7 +749,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
       header: () => t("table.no"),
       cell: (info) => (
         <span className="tabular-nums">
-          {info.row.getDisplayIndex() + 1}
+          {pageIndex * PAGE_SIZE + info.row.getDisplayIndex() + 1}
         </span>
       ),
     }),
@@ -757,7 +862,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
       />
       <PageHeading
         title="Penerima Manfaat"
-        description={`${rows.length} data penerima · gunakan pencarian, sorting, dan pagination pada tabel.`}
+        description={`${total} data penerima · gunakan pencarian, sorting, dan pagination pada tabel.`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -932,7 +1037,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               </Button>
             )}
             <span className="ms-auto text-sm text-gray-500 dark:text-gray-400">
-              {t("filters.total", { total: rows.length })}
+              {t("filters.total", { total })}
             </span>
           </div>
         </div>
@@ -952,7 +1057,13 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
           title="Daftar Penerima"
           description="Klik header kolom untuk mengurutkan data."
           hideSearch
-          pageSize={10}
+          pageSize={PAGE_SIZE}
+          serverPagination={{
+            pageIndex,
+            pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+            total,
+            onPageChange: handlePageChange,
+          }}
         />
       )}
 
@@ -1279,11 +1390,10 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               {t("bulkDelete.selectedTitle")}
             </p>
             <ul className="mt-1 list-disc space-y-0.5 ps-5 font-medium text-gray-800 dark:text-white/90">
-              {rows
-                .filter((row) => selectedIds.has(row.id))
+              {Object.entries(selectedNames)
                 .slice(0, 5)
-                .map((row) => (
-                  <li key={row.id}>{row.nama}</li>
+                .map(([id, nama]) => (
+                  <li key={id}>{nama}</li>
                 ))}
             </ul>
             {selectedIds.size > 5 && (
@@ -1317,7 +1427,11 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
             >
               Batal
             </Button>
-            <Button type="button" onClick={cetakPdf}>
+            <Button
+              type="button"
+              onClick={() => void cetakPdf()}
+              disabled={printing}
+            >
               <DownloadIcon className="size-4" />
               Cetak PDF
             </Button>

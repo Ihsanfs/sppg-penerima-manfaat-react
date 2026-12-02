@@ -162,38 +162,80 @@ export const api = {
     api.get<Paginated<Beneficiary>>(
       `/beneficiaries?institution_id=${institutionId}&page=${page}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     ),
+  // Parameter filter/pencarian server-side untuk /beneficiaries.
+  // Dipakai bersama oleh beneficiariesPage (satu halaman) dan
+  // beneficiariesList (seluruh baris untuk cetak).
+  buildBeneficiariesParams: (
+    params: {
+      q?: string;
+      status?: string;
+      institution_id?: string | number;
+      kategori?: string;
+      jenis_kelamin?: string;
+      kelas?: string | number;
+    },
+    page: number,
+    limit: number,
+  ) => {
+    const search = new URLSearchParams();
+    if (params.q) search.set("q", params.q);
+    if (params.status) search.set("status", params.status);
+    if (
+      params.institution_id !== undefined &&
+      params.institution_id !== ""
+    )
+      search.set("institution_id", String(params.institution_id));
+    if (params.kategori) search.set("kategori", params.kategori);
+    if (params.jenis_kelamin) search.set("jenis_kelamin", params.jenis_kelamin);
+    if (params.kelas !== undefined && params.kelas !== "")
+      search.set("kelas", String(params.kelas));
+    search.set("page", String(page));
+    search.set("limit", String(limit));
+    return search;
+  },
+  // SATU halaman hasil (page 1-based) beserta total dari server — dipakai
+  // halaman Daftar Penerima Manfaat agar tiap pindah halaman hanya ada satu
+  // request kecil, bukan seluruh 2357 baris sekaligus.
+  beneficiariesPage: (params: {
+    q?: string;
+    status?: string;
+    institution_id?: string | number;
+    kategori?: string;
+    jenis_kelamin?: string;
+    kelas?: string | number;
+    page?: number;
+    limit?: number;
+  } = {}) =>
+    api.get<Paginated<Beneficiary>>(
+      `/beneficiaries?${api.buildBeneficiariesParams(params, params.page ?? 1, params.limit ?? 10).toString()}`,
+    ),
   // Memuat SELURUH baris yang cocok dengan filter/pencarian server-side
-  // (limit server maksimal 100/halaman, jadi halaman-halaman berikutnya
-  // diambil paralel setelah total diketahui dari halaman pertama).
+  // (limit server maksimal 100/halaman). Dipakai HANYA untuk cetak PDF —
+  // aksi yang dipicu pengguna dan jarang — dan dimuat dalam batch maksimal
+  // 4 request bersamaan agar tidak membebani pooler database.
   beneficiariesList: async (params: {
     q?: string;
     status?: string;
+    institution_id?: string | number;
     kategori?: string;
     jenis_kelamin?: string;
     kelas?: string | number;
   } = {}): Promise<Beneficiary[]> => {
-    const buildPath = (page: number) => {
-      const search = new URLSearchParams();
-      if (params.q) search.set("q", params.q);
-      if (params.status) search.set("status", params.status);
-      if (params.kategori) search.set("kategori", params.kategori);
-      if (params.jenis_kelamin) search.set("jenis_kelamin", params.jenis_kelamin);
-      if (params.kelas !== undefined && params.kelas !== "")
-        search.set("kelas", String(params.kelas));
-      search.set("page", String(page));
-      search.set("limit", "100");
-      return `/beneficiaries?${search.toString()}`;
-    };
+    const buildPath = (page: number) =>
+      `/beneficiaries?${api.buildBeneficiariesParams(params, page, 100).toString()}`;
     const first = await api.get<Paginated<Beneficiary>>(buildPath(1));
     const all = [...first.data];
     const totalPages = Math.ceil((first.total || 0) / 100);
-    if (totalPages > 1) {
-      const rest = await Promise.all(
-        Array.from({ length: totalPages - 1 }, (_, index) =>
-          api.get<Paginated<Beneficiary>>(buildPath(index + 2)),
+    const BATCH_SIZE = 4;
+    for (let start = 2; start <= totalPages; start += BATCH_SIZE) {
+      const batch = await Promise.all(
+        Array.from(
+          { length: Math.min(BATCH_SIZE, totalPages - start + 1) },
+          (_, index) =>
+            api.get<Paginated<Beneficiary>>(buildPath(start + index)),
         ),
       );
-      for (const page of rest) all.push(...page.data);
+      for (const page of batch) all.push(...page.data);
     }
     return all;
   },

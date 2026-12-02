@@ -24,6 +24,7 @@ import {
   filterFns,
   flexRender,
   globalFilteringFeature,
+  type OnChangeFn,
   type PaginationState,
   type Row,
   type RowData,
@@ -59,6 +60,17 @@ export type DataTableColumn<T extends RowData> = ColumnDef<
   unknown
 >;
 
+// Paginasi server-side: halaman dikendalikan pemanggil (data yang diberikan
+// sudah merupakan SATU halaman dari server). Bila diisi, tabel tidak lagi
+// mem-paginasi baris secara client-side; tombol Sebelumnya/Berikutnya
+// memanggil onPageChange dan pemanggil memuat halaman itu dari server.
+export type ServerPagination = {
+  pageIndex: number;
+  pageCount: number;
+  total: number;
+  onPageChange: (pageIndex: number) => void;
+};
+
 type DataTableProps<T extends RowData & { id: number | string }> = {
   data: T[];
   columns: DataTableColumn<T>[];
@@ -69,6 +81,7 @@ type DataTableProps<T extends RowData & { id: number | string }> = {
   // mis. pencarian server-side). Default false — perilaku lama tidak berubah.
   hideSearch?: boolean;
   pageSize?: number;
+  serverPagination?: ServerPagination;
   toolbar?: ReactNode;
   className?: string;
   getRowId?: (row: T) => string;
@@ -82,16 +95,35 @@ export default function DataTable<T extends RowData & { id: number | string }>({
   searchPlaceholder = "Cari data...",
   hideSearch = false,
   pageSize = 8,
+  serverPagination,
   toolbar,
   className,
   getRowId,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
-  const [pagination, setPagination] = useState<PaginationState>({
+  const [clientPagination, setClientPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize,
   });
   const [sorting, setSorting] = useState<SortingState>([]);
+
+  // Mode server: indeks halaman dikendalikan pemanggil; mode client:
+  // tabel mem-paginasi baris yang sudah dimuat seperti sebelumnya.
+  const pagination: PaginationState = serverPagination
+    ? { pageIndex: serverPagination.pageIndex, pageSize }
+    : clientPagination;
+
+  const handlePaginationChange: OnChangeFn<PaginationState> = (updater) => {
+    if (serverPagination) {
+      const next =
+        typeof updater === "function" ? updater(pagination) : updater;
+      if (next.pageIndex !== pagination.pageIndex) {
+        serverPagination.onPageChange(next.pageIndex);
+      }
+      return;
+    }
+    setClientPagination(updater);
+  };
 
   const globalFilterFn = (
     row: Row<typeof dataTableFeatures, T>,
@@ -113,36 +145,53 @@ export default function DataTable<T extends RowData & { id: number | string }>({
       pagination,
       sorting,
     },
-    onPaginationChange: setPagination,
+    onPaginationChange: handlePaginationChange,
     onSortingChange: setSorting,
     globalFilterFn,
+    // Mode server: tabel tidak mem-paginasi sendiri; jumlah halaman dan
+    // total baris berasal dari server. Matikan auto-reset indeks halaman
+    // agar pemuatan halaman baru tidak memicu lompatan kembali ke halaman 1.
+    manualPagination: Boolean(serverPagination),
+    autoResetPageIndex: serverPagination ? false : undefined,
+    pageCount: serverPagination?.pageCount,
+    rowCount: serverPagination?.total,
   });
 
-  const pageCount = Math.max(1, table.getPageCount());
-  const totalRows = table.getFilteredRowModel().rows.length;
+  const pageCount = serverPagination
+    ? Math.max(1, serverPagination.pageCount)
+    : Math.max(1, table.getPageCount());
+  const totalRows = serverPagination
+    ? serverPagination.total
+    : table.getFilteredRowModel().rows.length;
   const rows = table.getRowModel().rows;
   const start = totalRows === 0 ? 0 : pagination.pageIndex * pageSize + 1;
   const end = Math.min((pagination.pageIndex + 1) * pageSize, totalRows);
 
   useEffect(() => {
-    setPagination((prev) => {
+    if (serverPagination) return;
+    setClientPagination((prev) => {
       if (prev.pageSize === pageSize) return prev;
       return { pageIndex: 0, pageSize };
     });
-  }, [pageSize]);
+  }, [pageSize, serverPagination]);
 
   useEffect(() => {
-    if (pagination.pageIndex >= pageCount) {
-      setPagination((prev) => ({
+    if (serverPagination) return;
+    if (clientPagination.pageIndex >= pageCount) {
+      setClientPagination((prev) => ({
         ...prev,
         pageIndex: Math.max(0, pageCount - 1),
       }));
     }
-  }, [pageCount, pagination.pageIndex]);
+  }, [pageCount, clientPagination.pageIndex, serverPagination]);
 
   const handleSearch = (value: string) => {
     setSearch(value);
-    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+    handlePaginationChange({ pageIndex: 0, pageSize });
+  };
+
+  const goToPage = (pageIndex: number) => {
+    handlePaginationChange({ pageIndex, pageSize });
   };
 
   return (
@@ -275,10 +324,7 @@ export default function DataTable<T extends RowData & { id: number | string }>({
             size="sm"
             disabled={pagination.pageIndex <= 0}
             onClick={() =>
-              setPagination((prev) => ({
-                ...prev,
-                pageIndex: Math.max(0, prev.pageIndex - 1),
-              }))
+              goToPage(Math.max(0, pagination.pageIndex - 1))
             }
           >
             Sebelumnya
@@ -291,10 +337,7 @@ export default function DataTable<T extends RowData & { id: number | string }>({
             size="sm"
             disabled={pagination.pageIndex + 1 >= pageCount}
             onClick={() =>
-              setPagination((prev) => ({
-                ...prev,
-                pageIndex: Math.min(pageCount - 1, prev.pageIndex + 1),
-              }))
+              goToPage(Math.min(pageCount - 1, pagination.pageIndex + 1))
             }
           >
             Berikutnya
