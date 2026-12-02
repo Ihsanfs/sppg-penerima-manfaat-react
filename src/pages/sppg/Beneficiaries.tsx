@@ -17,6 +17,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslations } from "@/i18n";
 import {
@@ -1133,7 +1134,8 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               {t("filters.reset")}
             </Button>
             {listLoading && (
-              <span className="text-xs text-gray-500 dark:text-gray-400">
+              <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Spinner className="size-3.5" />
                 {t("filters.loading")}
               </span>
             )}

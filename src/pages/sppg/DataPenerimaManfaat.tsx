@@ -22,6 +22,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslations } from "@/i18n";
 import { SearchIcon, XIcon } from "@/icons";
@@ -165,20 +166,36 @@ const DETAIL_PAGE_SIZE = 100;
 /** Kategori yang memakai kolom kelas (SD kelas 1–6, SMK/SMP kelas 1–3). */
 const KELAS_KATEGORI = ["sd", "smk", "SMP"];
 
-/** Filter server-side dialog detail lembaga — pola sama seperti halaman Daftar Penerima Manfaat. */
+/**
+ * Filter server-side dialog detail lembaga — pola sama seperti halaman
+ * Daftar Penerima Manfaat, kecuali Kategori dan Kelas berupa DAFTAR
+ * pilihan (checkbox): opsinya dibatasi ke kategori/kelas milik lembaga
+ * itu saja, dan semuanya terpilih secara default saat dialog dibuka.
+ */
 type DetailFilter = {
-  kategori: string;
+  kategori: string[];
   jenis_kelamin: string;
-  kelas: string;
+  kelas: string[];
   status: string;
 };
 
 const emptyDetailFilter: DetailFilter = {
-  kategori: "",
+  kategori: [],
   jenis_kelamin: "",
-  kelas: "",
+  kelas: [],
   status: "",
 };
+
+/** Samakan dua filter (urutan pilihan tidak penting). */
+function sameDetailFilter(a: DetailFilter, b: DetailFilter) {
+  const sorted = (list: string[]) => [...list].sort().join(",");
+  return (
+    sorted(a.kategori) === sorted(b.kategori) &&
+    a.jenis_kelamin === b.jenis_kelamin &&
+    sorted(a.kelas) === sorted(b.kelas) &&
+    a.status === b.status
+  );
+}
 
 const selectClass =
   "h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -191,6 +208,58 @@ function editableFields(row: SnapshotInstitution): DailyReportDetailKey[] {
     return ["kelas_1", "kelas_2", "kelas_3", "kelas_4", "kelas_5", "kelas_6", "guru"];
   if (row.jenjang === "smk") return ["kelas_1", "kelas_2", "kelas_3", "guru"];
   return ["guru"];
+}
+
+/**
+ * Kategori + kelas yang dimiliki lembaga ini menurut rincian arsipnya
+ * (hanya yang jumlahnya > 0). Bukan daftar global: SMK Al Madani misalnya
+ * hanya punya smk (Kelas 1–3) dan guru. Baris SMK lama yang smk-nya masih
+ * gabungan (kelas 1–3 masih 0) tetap menyertakan kategori smk tanpa kelas.
+ */
+function institutionFilterOptions(row: SnapshotInstitution): {
+  kategori: string[];
+  kelas: number[];
+} {
+  const kategori: string[] = [];
+  const kelas: number[] = [];
+  const addKategori = (kode: string) => {
+    if (!kategori.includes(kode)) kategori.push(kode);
+  };
+  for (const key of editableFields(row)) {
+    if (n(row.rincian?.[key]) <= 0) continue;
+    if (
+      key === "tk_paud" ||
+      key === "guru" ||
+      key === "balita" ||
+      key === "bumil" ||
+      key === "busui" ||
+      key === "kader"
+    ) {
+      addKategori(key);
+    } else if (key.startsWith("kelas_")) {
+      addKategori(row.jenjang === "smk" ? "smk" : "sd");
+      kelas.push(Number(key.slice("kelas_".length)));
+    }
+  }
+  if (
+    row.jenjang === "smk" &&
+    n(row.rincian?.smk) > 0 &&
+    kelas.length === 0
+  ) {
+    addKategori("smk");
+  }
+  return { kategori, kelas: kelas.sort((a, b) => a - b) };
+}
+
+/** Filter awal dialog: kategori + kelas milik lembaga, semuanya terpilih. */
+function defaultDetailFilter(row: SnapshotInstitution): DetailFilter {
+  const options = institutionFilterOptions(row);
+  return {
+    kategori: options.kategori,
+    jenis_kelamin: "",
+    kelas: options.kelas.map(String),
+    status: "",
+  };
 }
 
 function buildDetailSchema(message: string) {
@@ -298,17 +367,23 @@ export default function DataPenerimaManfaat() {
     (targetTanggal: string, targetBulan: string) => {
       setLoading(true);
       setError(null);
-      api
+      return api
         .dataPenerimaManfaat({ tanggal: targetTanggal, bulan: targetBulan })
-        .then((result) => setData(result))
-        .catch((err: Error) => setError(err.message))
+        .then((result) => {
+          setData(result);
+          return result;
+        })
+        .catch((err: Error) => {
+          setError(err.message);
+          return null;
+        })
         .finally(() => setLoading(false));
     },
     [],
   );
 
   useEffect(() => {
-    load(tanggal, bulan);
+    void load(tanggal, bulan);
   }, [tanggal, bulan, load]);
 
   // Arsip tersimpan (bukan hari ini, bukan carry-forward): rinciannya bisa diubah.
@@ -352,6 +427,17 @@ export default function DataPenerimaManfaat() {
       filters: DetailFilter,
       append: boolean,
     ) => {
+      // Tidak ada kategori yang dipilih = tidak ada baris yang cocok;
+      // jangan panggil server.
+      if (filters.kategori.length === 0) {
+        detailRequestRef.current += 1;
+        setDetailRows([]);
+        setDetailTotal(0);
+        setDetailPage(1);
+        setDetailError(null);
+        setDetailLoading(false);
+        return;
+      }
       const requestId = detailRequestRef.current + 1;
       detailRequestRef.current = requestId;
       setDetailLoading(true);
@@ -387,6 +473,7 @@ export default function DataPenerimaManfaat() {
   /** Buka dialog detail lembaga dan muat halaman pertama daftar penerimanya. */
   const openDetail = (row: SnapshotInstitution) => {
     detailRequestRef.current += 1;
+    const initialFilter = defaultDetailFilter(row);
     setDetailRow(row);
     setDetailRows([]);
     setDetailTotal(0);
@@ -396,15 +483,15 @@ export default function DataPenerimaManfaat() {
     setDetailSelectedIds(new Set());
     setDetailSearch("");
     setDetailQuery("");
-    setDetailFilter(emptyDetailFilter);
-    appliedDetailFilterRef.current = emptyDetailFilter;
+    setDetailFilter(initialFilter);
+    appliedDetailFilterRef.current = initialFilter;
     if (!categoryOptions) {
       api
         .options()
         .then((result) => setCategoryOptions(result))
         .catch(() => undefined);
     }
-    loadDetailPage(row, 1, "", emptyDetailFilter, false);
+    loadDetailPage(row, 1, "", initialFilter, false);
   };
 
   const loadMoreDetail = () => {
@@ -446,7 +533,7 @@ export default function DataPenerimaManfaat() {
   }, [detailSearch, detailRow, detailQuery, detailFilter, loadDetailPage]);
 
   /**
-   * Terapkan filter ke server saat salah satu dropdown berubah: muat ulang
+   * Terapkan filter ke server saat salah satu pilihan berubah: muat ulang
    * dari halaman 1 dan kosongkan pilihan checkbox. Ref
    * appliedDetailFilterRef mencegah muat ganda saat dialog baru dibuka
    * (openDetail sudah memuat halaman pertama).
@@ -454,13 +541,7 @@ export default function DataPenerimaManfaat() {
   useEffect(() => {
     if (detailRow === null) return;
     const prev = appliedDetailFilterRef.current;
-    if (
-      prev.kategori === detailFilter.kategori &&
-      prev.jenis_kelamin === detailFilter.jenis_kelamin &&
-      prev.kelas === detailFilter.kelas &&
-      prev.status === detailFilter.status
-    )
-      return;
+    if (sameDetailFilter(prev, detailFilter)) return;
     appliedDetailFilterRef.current = detailFilter;
     setDetailRows([]);
     setDetailTotal(0);
@@ -475,6 +556,86 @@ export default function DataPenerimaManfaat() {
     setDetailRows((prev) =>
       prev.map((row) => (row.id === updated.id ? updated : row)),
     );
+  };
+
+  /**
+   * Setelah perubahan dari dialog detail lembaga (nonaktifkan, aktifkan,
+   * ubah, hapus): perbarui snapshot tanggal yang sedang tampil supaya
+   * total lembaga + total tanggal ikut berubah tanpa reload manual.
+   * - Arsip tersimpan: hitung ulang rincian lembaga itu di laporan tanggal
+   *   tersebut dari data aktif (POST refresh) — hanya tanggal itu yang
+   *   berubah, tanggal lain tidak tersentuh.
+   * - Hari ini: tampilannya live, jadi muat ulang data dan samakan
+   *   ringkasan dialog dengan baris lembaga yang baru.
+   * - Carry-forward / tanpa laporan: tidak ada snapshot tanggal ini,
+   *   tidak ada yang diperbarui.
+   */
+  const syncSnapshotAfterDialogChange = async () => {
+    if (!detailRow || !data) return;
+    if (isArchiveSaved) {
+      try {
+        const result = await api.refreshDailyReportDetail(
+          data.tanggal,
+          detailRow.id,
+        );
+        const updatedInstitution = result.institution;
+        const report = result.report;
+        setData((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            snapshot: {
+              ...prev.snapshot,
+              total: result.total,
+              totals: {
+                ...prev.snapshot.totals,
+                ...Object.fromEntries(
+                  GRUP_URUTAN.map((key) => [
+                    key,
+                    Number(report[key] ?? prev.snapshot.totals[key] ?? 0),
+                  ]),
+                ),
+              },
+              kategori_json:
+                typeof report.kategori_json === "object" &&
+                report.kategori_json !== null
+                  ? (report.kategori_json as Record<string, number>)
+                  : prev.snapshot.kategori_json,
+              institusi: prev.snapshot.institusi.map((item) =>
+                item.id === detailRow.id ? updatedInstitution : item,
+              ),
+            },
+            report: prev.report
+              ? {
+                  ...prev.report,
+                  total: result.total,
+                  ...Object.fromEntries(
+                    GRUP_URUTAN.map((key) => [
+                      key,
+                      Number(report[key] ?? 0),
+                    ]),
+                  ),
+                  ...(typeof report.kategori_json === "object" &&
+                  report.kategori_json !== null
+                    ? { kategori_json: report.kategori_json }
+                    : {}),
+                }
+              : prev.report,
+          };
+        });
+        setDetailRow((prev) =>
+          prev && prev.id === detailRow.id ? updatedInstitution : prev,
+        );
+      } catch {
+        setDetailError(t("detail.snapshotRefreshFailed"));
+      }
+    } else if (data.isToday) {
+      const result = await load(data.tanggal, data.bulan);
+      const fresh = result?.snapshot?.institusi?.find(
+        (item) => item.id === detailRow.id,
+      );
+      if (fresh) setDetailRow(fresh);
+    }
   };
 
   const openEditBeneficiary = (row: Beneficiary) => {
@@ -537,6 +698,7 @@ export default function DataPenerimaManfaat() {
       applyUpdatedBeneficiary(updated);
       setDetailNotice(t("detail.row.updated", { nama: updated.nama }));
       setEditBeneficiary(null);
+      await syncSnapshotAfterDialogChange();
     } catch (err) {
       setEditBeneficiaryError((err as Error).message);
     } finally {
@@ -568,6 +730,7 @@ export default function DataPenerimaManfaat() {
       });
       applyUpdatedBeneficiary(updated);
       setDetailNotice(t("detail.row.updated", { nama: updated.nama }));
+      await syncSnapshotAfterDialogChange();
     } catch (err) {
       setDetailError((err as Error).message);
     } finally {
@@ -576,14 +739,34 @@ export default function DataPenerimaManfaat() {
   };
 
   const resetDetailFilter = () => {
-    setDetailFilter(emptyDetailFilter);
+    if (detailRow) setDetailFilter(defaultDetailFilter(detailRow));
   };
 
-  const isDetailFilterEmpty =
-    !detailFilter.kategori &&
-    !detailFilter.jenis_kelamin &&
-    !detailFilter.kelas &&
-    !detailFilter.status;
+  /** Opsi kategori/kelas milik lembaga yang sedang dibuka dialognya. */
+  const detailFilterOptions = useMemo(
+    () => (detailRow ? institutionFilterOptions(detailRow) : null),
+    [detailRow],
+  );
+
+  /** Filter masih sama dengan bawaan lembaga (semua kategori/kelas terpilih). */
+  const isDetailFilterDefault =
+    detailRow === null ||
+    sameDetailFilter(detailFilter, defaultDetailFilter(detailRow));
+
+  /** Centang/hapus satu pilihan dari daftar kategori atau kelas. */
+  const toggleDetailFilterList = (
+    field: "kategori" | "kelas",
+    value: string,
+    checked: boolean,
+  ) => {
+    setDetailFilter((prev) => {
+      const list = prev[field];
+      const next = checked
+        ? [...list, value]
+        : list.filter((item) => item !== value);
+      return { ...prev, [field]: next };
+    });
+  };
 
   const toggleDetailSelection = (id: number, checked: boolean) => {
     setDetailSelectedIds((prev) => {
@@ -662,10 +845,12 @@ export default function DataPenerimaManfaat() {
     setDetailBulkDeactivateOpen(false);
     setDetailBulkDeactivateReason("");
     setDetailSelectedIds(new Set());
-    if (success > 0)
+    if (success > 0) {
       setDetailNotice(
         t("detail.bulkDeactivate.deactivated", { count: success }),
       );
+      await syncSnapshotAfterDialogChange();
+    }
     if (failed > 0)
       setDetailError(
         t("detail.bulkDeactivate.partialFailed", {
@@ -700,6 +885,7 @@ export default function DataPenerimaManfaat() {
       setDetailNotice(t("detail.row.deleted", { nama: target.nama }));
       setDeleteBeneficiaryTarget(null);
       setDeleteBeneficiaryReason("");
+      await syncSnapshotAfterDialogChange();
     } catch (err) {
       setDeleteBeneficiaryError((err as Error).message);
     } finally {
@@ -818,7 +1004,7 @@ export default function DataPenerimaManfaat() {
         }),
       );
       setEditRow(null);
-      load(tanggal, bulan);
+      void load(tanggal, bulan);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -884,7 +1070,7 @@ export default function DataPenerimaManfaat() {
       if (target === tanggal) {
         setBulan(target.slice(0, 7));
       }
-      load(tanggal, bulan);
+      void load(tanggal, bulan);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -1034,6 +1220,16 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
       </div>
 
       {loading && !data && <LoadingState />}
+
+      {loading && data && (
+        <div
+          role="status"
+          className="mb-5 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400"
+        >
+          <Spinner className="size-4" />
+          <span>{t("loading")}</span>
+        </div>
+      )}
 
       {data?.noData && (
         <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-500/10 dark:text-red-300">
@@ -1710,35 +1906,67 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     </InputGroupAddon>
                   )}
                 </InputGroup>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                  {t("detail.filters.autoCheckedHint")}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div>
-                    <label
-                      htmlFor="detail-filter-kategori"
-                      className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400"
-                    >
+                    <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
                       {t("detail.filters.kategori")}
-                    </label>
-                    <select
-                      id="detail-filter-kategori"
-                      className={selectClass}
-                      value={detailFilter.kategori}
-                      onChange={(event) =>
-                        setDetailFilter((prev) => ({
-                          ...prev,
-                          kategori: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">
-                        {t("detail.filters.allKategori")}
-                      </option>
-                      {(categoryOptions?.penerima ?? []).map((item) => (
-                        <option key={item.kode} value={item.kode}>
-                          {item.nama}
-                        </option>
+                    </span>
+                    <div className="space-y-2 rounded-[10px] border border-gray-300 bg-white px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900">
+                      {(detailFilterOptions?.kategori ?? []).map((kode) => (
+                        <label
+                          key={kode}
+                          className="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-200"
+                        >
+                          <Checkbox
+                            aria-label={kategoriLabel(kode)}
+                            checked={detailFilter.kategori.includes(kode)}
+                            onCheckedChange={(checked) =>
+                              toggleDetailFilterList(
+                                "kategori",
+                                kode,
+                                checked === true,
+                              )
+                            }
+                          />
+                          {kategoriLabel(kode)}
+                        </label>
                       ))}
-                    </select>
+                    </div>
                   </div>
+                  {detailFilterOptions &&
+                    detailFilterOptions.kelas.length > 0 && (
+                      <div>
+                        <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+                          {t("detail.filters.kelas")}
+                        </span>
+                        <div className="space-y-2 rounded-[10px] border border-gray-300 bg-white px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900">
+                          {detailFilterOptions.kelas.map((kelas) => (
+                            <label
+                              key={kelas}
+                              className="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-200"
+                            >
+                              <Checkbox
+                                aria-label={t("detail.kelas", { kelas })}
+                                checked={detailFilter.kelas.includes(
+                                  String(kelas),
+                                )}
+                                onCheckedChange={(checked) =>
+                                  toggleDetailFilterList(
+                                    "kelas",
+                                    String(kelas),
+                                    checked === true,
+                                  )
+                                }
+                              />
+                              {t("detail.kelas", { kelas })}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   <div>
                     <label
                       htmlFor="detail-filter-jenis-kelamin"
@@ -1764,36 +1992,6 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                       <option value="P">
                         {t("detail.filters.female")}
                       </option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="detail-filter-kelas"
-                      className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400"
-                    >
-                      {t("detail.filters.kelas")}
-                    </label>
-                    <select
-                      id="detail-filter-kelas"
-                      className={selectClass}
-                      value={detailFilter.kelas}
-                      onChange={(event) =>
-                        setDetailFilter((prev) => ({
-                          ...prev,
-                          kelas: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">
-                        {t("detail.filters.allKelas")}
-                      </option>
-                      {Array.from({ length: 12 }, (_, index) => index + 1).map(
-                        (kelas) => (
-                          <option key={kelas} value={kelas}>
-                            {kelas}
-                          </option>
-                        ),
-                      )}
                     </select>
                   </div>
                   <div>
@@ -1837,7 +2035,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     type="button"
                     variant="outline"
                     size="xs"
-                    disabled={isDetailFilterEmpty}
+                    disabled={isDetailFilterDefault}
                     onClick={resetDetailFilter}
                   >
                     {t("detail.filters.reset")}
@@ -1900,7 +2098,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                       <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                         {detailQuery
                           ? t("detail.searchEmpty", { query: detailQuery })
-                          : !isDetailFilterEmpty
+                          : !isDetailFilterDefault
                             ? t("detail.filters.empty")
                             : t("detail.empty")}
                       </p>
@@ -2047,7 +2245,8 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     </Button>
                   )}
                   {detailLoading && detailRows.length > 0 && (
-                    <p className="py-1 text-center text-xs text-gray-500 dark:text-gray-400">
+                    <p className="flex items-center justify-center gap-2 py-1 text-center text-xs text-gray-500 dark:text-gray-400">
+                      <Spinner className="size-3.5" />
                       {t("detail.loading")}
                     </p>
                   )}

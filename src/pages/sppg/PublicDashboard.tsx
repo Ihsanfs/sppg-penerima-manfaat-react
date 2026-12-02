@@ -1,8 +1,10 @@
 import { api } from "@/api";
 import DataTable, { createSppgColumnHelper } from "@/components/sppg/data-table";
-import { AlertBanner, StatCard } from "@/components/sppg/common";
+import { StatCard } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
 import { Button } from "@/components/ui/button";
 import { PageMeta } from "@/components/shared/page-meta";
+import { useTranslations } from "@/i18n";
 import type { SnapshotInstitution } from "@/pages/sppg/types";
 import { useNavigate } from "react-router";
 import { useEffect, useState } from "react";
@@ -47,10 +49,12 @@ function profileName(profile: Record<string, unknown> | null): string {
 
 export default function PublicDashboard() {
   const navigate = useNavigate();
+  const tError = useTranslations("errorModal");
   const [data, setData] = useState<Awaited<
     ReturnType<typeof api.publicDashboard>
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -59,8 +63,10 @@ export default function PublicDashboard() {
       .then((result) => {
         if (active) setData(result);
       })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
+      .catch(() => {
+        // Halaman publik: jangan pernah meneruskan pesan error mentah
+        // (bisa berisi detail internal) — selalu pesan generik saja.
+        if (active) setError(tError("generic"));
       })
       .finally(() => {
         if (active) return;
@@ -68,7 +74,7 @@ export default function PublicDashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey, tError]);
 
   const tanggal = data
     ? new Date(`${data.tanggal}T00:00:00`).toLocaleDateString("id-ID", {
@@ -113,7 +119,15 @@ export default function PublicDashboard() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-5 py-8 sm:px-8">
-        <AlertBanner message={error} />
+        <ErrorModal
+          open={error !== null}
+          message={error ?? ""}
+          onClose={() => setError(null)}
+          onRetry={() => {
+            setError(null);
+            setReloadKey((key) => key + 1);
+          }}
+        />
 
         {!data && !error && (
           <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400">

@@ -1,9 +1,7 @@
 import { api } from "@/api";
-import {
-  AlertBanner,
-  LoadingState,
-  PageHeading,
-} from "@/components/sppg/common";
+import { LoadingState, PageHeading } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import DataTable, { createSppgColumnHelper } from "@/components/sppg/data-table";
 import FormModal from "@/components/sppg/form-modal";
 import { PageMeta } from "@/components/shared/page-meta";
@@ -15,7 +13,7 @@ import type {
   BeneficiaryHistoryRow,
   SppgUserRow,
 } from "@/pages/sppg/types";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const helper = createSppgColumnHelper<BeneficiaryHistoryRow>();
 const selectClass =
@@ -119,7 +117,9 @@ export default function BeneficiaryHistory() {
   const [dari, setDari] = useState("");
   const [sampai, setSampai] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     Promise.all([
       api.beneficiaryHistory({ limit: 300 }),
       api.users().catch(() => ({ data: [] as SppgUserRow[] })),
@@ -128,9 +128,15 @@ export default function BeneficiaryHistory() {
         setRows(history.data);
         setUsers(userData.data);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) =>
+        setError(toErrorMessage(err, "Gagal memuat riwayat perubahan.")),
+      )
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const filtered = useMemo(() => {
     return rows.filter((row) => {
@@ -251,7 +257,12 @@ export default function BeneficiaryHistory() {
         description="Catatan penambahan, perubahan, dan penghapusan penerima manfaat."
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => setError(null)}
+        onRetry={() => load()}
+      />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="block">

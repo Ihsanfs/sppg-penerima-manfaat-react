@@ -5,13 +5,15 @@ import {
   LoadingState,
   PageHeading,
 } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FloppyDiscIcon } from "@/icons";
 import type { SppgProfileData } from "@/pages/sppg/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type FormState = {
   nama: string;
@@ -79,18 +81,32 @@ export default function SppgProfile() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Asal error: hanya error muat yang bisa "Coba Lagi" dari modal;
+  // error simpan tanpa retry karena form tetap terbuka dan pengguna
+  // bisa menekan Simpan lagi.
+  const [errorSource, setErrorSource] = useState<"load" | "save" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setErrorSource(null);
     api
       .sppgProfile()
       .then((result) => {
         setProfile(result.data);
         setForm(toForm(result.data));
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) => {
+        setErrorSource("load");
+        setError(toErrorMessage(err, "Gagal memuat profil."));
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -99,6 +115,7 @@ export default function SppgProfile() {
   const submit = async () => {
     setSaving(true);
     setError(null);
+    setErrorSource(null);
     setNotice(null);
     try {
       const updated = await api.updateSppgProfile(toPayload(form));
@@ -106,7 +123,8 @@ export default function SppgProfile() {
       setForm(toForm(updated));
       setNotice("Profil SPPG berhasil disimpan.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan profil.");
+      setErrorSource("save");
+      setError(toErrorMessage(err, "Gagal menyimpan profil."));
     } finally {
       setSaving(false);
     }
@@ -123,7 +141,15 @@ export default function SppgProfile() {
         description="Identitas lembaga dan koordinat pusat yang dipakai pada peta distribusi."
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => {
+          setError(null);
+          setErrorSource(null);
+        }}
+        onRetry={errorSource === "load" ? () => load() : undefined}
+      />
       <AlertBanner message={notice} variant="success" />
 
       {loading && !profile ? (

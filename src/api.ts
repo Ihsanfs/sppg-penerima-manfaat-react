@@ -18,6 +18,7 @@ import type {
   RoleOption,
   ServiceSchedule,
   ServiceScheduleOptions,
+  SnapshotInstitution,
   SppgProfileData,
   SppgUserRow,
   WeeklyReport,
@@ -163,9 +164,9 @@ export const api = {
     limit = 100,
     q = "",
     filters: {
-      kategori?: string;
+      kategori?: string | string[];
       jenis_kelamin?: string;
-      kelas?: string;
+      kelas?: string | string[];
       status?: string;
     } = {},
   ) =>
@@ -186,9 +187,9 @@ export const api = {
       q?: string;
       status?: string;
       institution_id?: string | number;
-      kategori?: string;
+      kategori?: string | string[];
       jenis_kelamin?: string;
-      kelas?: string | number;
+      kelas?: string | number | string[];
     },
     page: number,
     limit: number,
@@ -201,9 +202,16 @@ export const api = {
       params.institution_id !== ""
     )
       search.set("institution_id", String(params.institution_id));
-    if (params.kategori) search.set("kategori", params.kategori);
+    // Daftar (array) dipakai dialog detail lembaga: kategorinya dibatasi ke
+    // milik lembaga itu dan semuanya terpilih secara default — server
+    // menerima kategori_in/kelas_in (dipisah koma).
+    if (Array.isArray(params.kategori))
+      search.set("kategori_in", params.kategori.join(","));
+    else if (params.kategori) search.set("kategori", params.kategori);
     if (params.jenis_kelamin) search.set("jenis_kelamin", params.jenis_kelamin);
-    if (params.kelas !== undefined && params.kelas !== "")
+    if (Array.isArray(params.kelas))
+      search.set("kelas_in", params.kelas.map(String).join(","));
+    else if (params.kelas !== undefined && params.kelas !== "")
       search.set("kelas", String(params.kelas));
     search.set("page", String(page));
     search.set("limit", String(limit));
@@ -302,6 +310,16 @@ export const api = {
       `/daily-reports/${tanggal}/details/${institutionId}`,
       body,
     ),
+  // Hitung ulang rincian satu lembaga pada laporan tanggal tertentu dari
+  // baris penerima AKTIF saat ini — dipakai setelah perubahan status dari
+  // dialog arsip, supaya total arsip tanggal itu ikut berubah.
+  refreshDailyReportDetail: (tanggal: string, institutionId: number) =>
+    api.post<{
+      report: DailyReport;
+      detail: DailyReportDetail;
+      total: number;
+      institution: SnapshotInstitution;
+    }>(`/daily-reports/${tanggal}/institutions/${institutionId}/refresh`, {}),
   dataPenerimaManfaat: (params: { tanggal?: string; bulan?: string } = {}) => {
     const search = new URLSearchParams();
     if (params.tanggal) search.set("tanggal", params.tanggal);

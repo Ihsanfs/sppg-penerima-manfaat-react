@@ -1,5 +1,7 @@
 import { api } from "@/api";
-import { AlertBanner, LoadingState, StatCard } from "@/components/sppg/common";
+import { LoadingState, StatCard } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,7 +59,9 @@ export default function LaporanMingguan() {
         setData(result);
         setMinggu(result.minggu);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) =>
+        setError(toErrorMessage(err, "Gagal memuat laporan mingguan.")),
+      )
       .finally(() => setLoading(false));
   }, []);
 
@@ -155,7 +159,12 @@ table.data td { border: 0.6pt solid #e5e7eb; padding: 4pt; }
         description="Rekap status Senin–Jumat dan 20 hari kerja terakhir"
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => setError(null)}
+        onRetry={() => load(minggu)}
+      />
 
       <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>

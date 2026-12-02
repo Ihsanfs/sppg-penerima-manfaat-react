@@ -1074,6 +1074,7 @@
   },
   "dataPenerimaManfaat": {
     "archiveEditHint": "Klik nama lembaga untuk melihat daftar penerima dan mengubah rinciannya.",
+    "loading": "Memuat data…",
     "editDetail": {
       "title": "Ubah Rincian Lembaga",
       "description": "Ubah jumlah penerima manfaat {institution} untuk tanggal {tanggal}.",
@@ -1114,6 +1115,7 @@
       "searchEmpty": "Tidak ada penerima yang cocok dengan pencarian \"{query}\".",
       "loading": "Memuat daftar penerima…",
       "error": "Gagal memuat daftar penerima.",
+      "snapshotRefreshFailed": "Status berhasil diubah, tetapi total arsip gagal diperbarui. Muat ulang halaman untuk melihat angka terbaru.",
       "liveNote": "Daftar di bawah ini diambil dari data penerima saat ini; angka ringkasan berasal dari arsip tanggal ini.",
       "kelas": "Kelas {kelas}",
       "total": "Total",
@@ -1198,7 +1200,8 @@
         "male": "Laki-laki",
         "female": "Perempuan",
         "reset": "Reset Filter",
-        "empty": "Tidak ada penerima yang cocok dengan filter ini."
+        "empty": "Tidak ada penerima yang cocok dengan filter ini.",
+        "autoCheckedHint": "Kategori dan kelas di bawah ini hanya milik lembaga ini dan sudah terpilih semua — Anda dapat mengubahnya."
       }
     }
   },
@@ -1263,5 +1266,11 @@
       "partialFailed": "Gagal menonaktifkan {failed} dari {total} penerima yang dipilih.",
       "noneActive": "Penerima yang dipilih sudah non aktif semua."
     }
+  },
+  "errorModal": {
+    "title": "Terjadi Kesalahan",
+    "close": "Tutup",
+    "retry": "Coba Lagi",
+    "generic": "Terjadi kesalahan. Silakan coba lagi."
   }
 }

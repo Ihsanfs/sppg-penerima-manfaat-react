@@ -1,16 +1,14 @@
 import { api } from "@/api";
-import {
-  AlertBanner,
-  LoadingState,
-  PageHeading,
-} from "@/components/sppg/common";
+import { LoadingState, PageHeading } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import DataTable, { createSppgColumnHelper } from "@/components/sppg/data-table";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AuditLog } from "@/pages/sppg/types";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const helper = createSppgColumnHelper<AuditLog>();
 const selectClass =
@@ -56,13 +54,21 @@ export default function AuditLogs() {
   const [dari, setDari] = useState("");
   const [sampai, setSampai] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     api
       .auditLogs()
       .then((result) => setRows(result.data))
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) =>
+        setError(toErrorMessage(err, "Gagal memuat log audit.")),
+      )
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const filtered = useMemo(() => {
     return rows.filter((row) => {
@@ -182,7 +188,12 @@ export default function AuditLogs() {
         description="Catatan penyimpanan dan pembaruan laporan harian beserta selisihnya."
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => setError(null)}
+        onRetry={() => load()}
+      />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="block">

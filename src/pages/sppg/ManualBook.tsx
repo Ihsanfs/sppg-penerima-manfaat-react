@@ -1,11 +1,13 @@
 import { api } from "@/api";
-import { AlertBanner, LoadingState } from "@/components/sppg/common";
+import { LoadingState } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DownloadIcon } from "@/icons";
 import type { ManualBookData } from "@/pages/sppg/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const STEPS = [
   {
@@ -77,13 +79,21 @@ export default function ManualBook() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     api
       .manualBook()
       .then(setData)
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) =>
+        setError(toErrorMessage(err, "Gagal memuat manual book.")),
+      )
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const profileName = String(
     (data?.profile as { nama?: string } | null)?.nama ?? "SPPG Samarang",
@@ -190,7 +200,12 @@ Jika data tidak muncul, periksa filter tanggal, status lembaga, dan koneksi jari
         title="Manual Book — SPPG Samarang"
         description="Panduan lengkap penggunaan aplikasi SPPG Samarang"
       />
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => setError(null)}
+        onRetry={() => load()}
+      />
       {loading && <LoadingState />}
 
       {data && (

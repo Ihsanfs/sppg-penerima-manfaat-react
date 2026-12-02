@@ -1058,6 +1058,7 @@
   },
   "dataPenerimaManfaat": {
     "archiveEditHint": "Haz clic en el nombre de una institución para ver sus beneficiarios y editar sus datos.",
+    "loading": "Cargando datos…",
     "editDetail": {
       "title": "Editar datos de la institución",
       "description": "Edita la cantidad de beneficiarios de {institution} para el {tanggal}.",
@@ -1098,6 +1099,7 @@
       "searchEmpty": "No hay beneficiarios que coincidan con la búsqueda \"{query}\".",
       "loading": "Cargando la lista de beneficiarios…",
       "error": "No se pudo cargar la lista de beneficiarios.",
+      "snapshotRefreshFailed": "El estado se cambió correctamente, pero no se pudo actualizar el total del archivo. Recarga la página para ver las cifras más recientes.",
       "liveNote": "La lista siguiente proviene de los datos actuales de beneficiarios; las cifras del resumen provienen del archivo de esta fecha.",
       "kelas": "Clase {kelas}",
       "total": "Total",
@@ -1182,7 +1184,8 @@
         "male": "Masculino",
         "female": "Femenino",
         "reset": "Restablecer filtros",
-        "empty": "No hay beneficiarios que coincidan con estos filtros."
+        "empty": "No hay beneficiarios que coincidan con estos filtros.",
+        "autoCheckedHint": "Las categorías y clases siguientes pertenecen solo a esta institución y ya están todas seleccionadas; puedes cambiarlas."
       }
     }
   },
@@ -1247,5 +1250,11 @@
       "partialFailed": "No se pudieron desactivar {failed} de {total} beneficiarios seleccionados.",
       "noneActive": "Los beneficiarios seleccionados ya están inactivos."
     }
+  },
+  "errorModal": {
+    "title": "Se produjo un error",
+    "close": "Cerrar",
+    "retry": "Reintentar",
+    "generic": "Se produjo un error. Inténtelo de nuevo."
   }
 }

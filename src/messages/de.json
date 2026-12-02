@@ -1058,6 +1058,7 @@
   },
   "dataPenerimaManfaat": {
     "archiveEditHint": "Klicken Sie auf den Namen einer Einrichtung, um ihre Leistungsempfänger anzuzeigen und ihre Daten zu bearbeiten.",
+    "loading": "Daten werden geladen…",
     "editDetail": {
       "title": "Einrichtungsdaten bearbeiten",
       "description": "Bearbeiten Sie die Anzahl der Leistungsempfänger von {institution} am {tanggal}.",
@@ -1098,6 +1099,7 @@
       "searchEmpty": "Kein Empfänger passt zur Suche nach \"{query}\".",
       "loading": "Liste der Leistungsempfänger wird geladen…",
       "error": "Die Liste der Leistungsempfänger konnte nicht geladen werden.",
+      "snapshotRefreshFailed": "Der Status wurde geändert, aber die Archivsumme konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die aktuellen Zahlen zu sehen.",
       "liveNote": "Die Liste unten stammt aus den aktuellen Empfängerdaten; die Zahlen der Übersicht stammen aus dem Archiv dieses Datums.",
       "kelas": "Klasse {kelas}",
       "total": "Gesamt",
@@ -1182,7 +1184,8 @@
         "male": "Männlich",
         "female": "Weiblich",
         "reset": "Filter zurücksetzen",
-        "empty": "Keine Empfänger entsprechen diesen Filtern."
+        "empty": "Keine Empfänger entsprechen diesen Filtern.",
+        "autoCheckedHint": "Die Kategorien und Klassen unten gehören nur zu dieser Einrichtung und sind alle ausgewählt — Sie können sie ändern."
       }
     }
   },
@@ -1247,5 +1250,11 @@
       "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht deaktiviert werden.",
       "noneActive": "Die ausgewählten Empfänger sind bereits alle inaktiv."
     }
+  },
+  "errorModal": {
+    "title": "Ein Fehler ist aufgetreten",
+    "close": "Schließen",
+    "retry": "Erneut versuchen",
+    "generic": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
   }
 }

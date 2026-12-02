@@ -5,6 +5,8 @@ import {
   LoadingState,
   PageHeading,
 } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import DataTable, { createSppgColumnHelper } from "@/components/sppg/data-table";
 import FormModal from "@/components/sppg/form-modal";
 import { PageMeta } from "@/components/shared/page-meta";
@@ -45,6 +47,11 @@ export default function Users() {
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Asal error: hanya error muat yang bisa "Coba Lagi" dari modal;
+  // error hapus/simpan tanpa retry karena aksi bisa diulang dari halaman/form.
+  const [errorSource, setErrorSource] = useState<
+    "load" | "delete" | "save" | null
+  >(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -56,6 +63,7 @@ export default function Users() {
   const load = async () => {
     setLoading(true);
     setError(null);
+    setErrorSource(null);
     try {
       const [userData, roleData] = await Promise.all([
         api.users(),
@@ -64,7 +72,8 @@ export default function Users() {
       setRows(userData.data);
       setRoles(roleData.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat data.");
+      setErrorSource("load");
+      setError(toErrorMessage(err, "Gagal memuat data."));
     } finally {
       setLoading(false);
     }
@@ -96,18 +105,21 @@ export default function Users() {
   const remove = async (row: SppgUserRow) => {
     if (!window.confirm(`Hapus pengguna "${row.name}"?`)) return;
     setError(null);
+    setErrorSource(null);
     try {
       await api.deleteUser(row.id);
       setNotice(`Pengguna "${row.name}" dihapus.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menghapus pengguna.");
+      setErrorSource("delete");
+      setError(toErrorMessage(err, "Gagal menghapus pengguna."));
     }
   };
 
   const submit = async () => {
     setSaving(true);
     setError(null);
+    setErrorSource(null);
     try {
       if (editingId) {
         await api.updateUser(editingId, {
@@ -129,7 +141,8 @@ export default function Users() {
       setFormOpen(false);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan pengguna.");
+      setErrorSource("save");
+      setError(toErrorMessage(err, "Gagal menyimpan pengguna."));
     } finally {
       setSaving(false);
     }
@@ -232,7 +245,15 @@ export default function Users() {
         }
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => {
+          setError(null);
+          setErrorSource(null);
+        }}
+        onRetry={errorSource === "load" ? () => void load() : undefined}
+      />
       <AlertBanner message={notice} variant="success" />
       {loading && rows.length === 0 && <LoadingState />}
 

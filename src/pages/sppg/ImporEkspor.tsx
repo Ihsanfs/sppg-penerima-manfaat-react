@@ -1,10 +1,11 @@
 import { api, downloadUrl } from "@/api";
 import {
-  AlertBanner,
   FormField,
   LoadingState,
   PageHeading,
 } from "@/components/sppg/common";
+import { ErrorModal } from "@/components/sppg/error-modal";
+import { toErrorMessage } from "@/utils/error-message";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,46 @@ const MATCH_NOTE: Record<Kind, string> = {
     "Impor mencocokkan nama lembaga tanpa membedakan huruf besar/kecil. Baris duplikat dilewati.",
 };
 
+function filenameFromResponse(response: Response): string | null {
+  const header = response.headers.get("content-disposition");
+  if (!header) return null;
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(header);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1].replace(/"/g, ""));
+  } catch {
+    return match[1].replace(/"/g, "");
+  }
+}
+
+/**
+ * Unduh file ekspor lewat fetch+blob agar kegagalan (mis. sesi berakhir
+ * atau server error) bisa ditangkap dan ditampilkan di modal error,
+ * bukan gagal diam-diam seperti tautan <a> biasa.
+ */
+async function downloadExportFile(path: string, fallbackFilename: string) {
+  const response = await fetch(downloadUrl(path));
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as {
+      message?: unknown;
+    } | null;
+    const message =
+      typeof data?.message === "string" ? data.message : null;
+    throw new Error(
+      message ?? "Gagal mengunduh data ekspor. Silakan coba lagi.",
+    );
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filenameFromResponse(response) ?? fallbackFilename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 function ImportCard({
   kind,
   title,
@@ -41,6 +82,9 @@ function ImportCard({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  // Jalur ekspor terakhir yang gagal — dipakai tombol "Coba Lagi" di modal.
+  const [failedExport, setFailedExport] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const templatePath =
@@ -54,6 +98,7 @@ function ImportCard({
 
   const handleFile = (selected: File | null) => {
     setError(null);
+    setFailedExport(null);
     setResult(null);
     if (selected && !/\.(csv|txt)$/i.test(selected.name)) {
       setError("Gunakan file CSV. Unduh template lalu isi dengan Excel, simpan sebagai CSV.");
@@ -64,6 +109,25 @@ function ImportCard({
     setFile(selected);
   };
 
+  const downloadExport = async (path: string) => {
+    setExportBusy(true);
+    setError(null);
+    setFailedExport(null);
+    try {
+      await downloadExportFile(
+        path,
+        kind === "beneficiaries" ? "penerima-manfaat.csv" : "lembaga.csv",
+      );
+    } catch (err) {
+      setFailedExport(path);
+      setError(
+        toErrorMessage(err, "Gagal mengunduh data ekspor. Silakan coba lagi."),
+      );
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
   const submit = async () => {
     if (!file) {
       setError("Pilih file terlebih dahulu.");
@@ -71,6 +135,7 @@ function ImportCard({
     }
     setBusy(true);
     setError(null);
+    setFailedExport(null);
     setResult(null);
     try {
       const csv = await file.text();
@@ -82,7 +147,8 @@ function ImportCard({
       setResult(data);
       onImported();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memproses file.");
+      setFailedExport(null);
+      setError(toErrorMessage(err, "Gagal memproses file."));
     } finally {
       setBusy(false);
     }
@@ -112,15 +178,29 @@ function ImportCard({
               Template
             </Button>
           </a>
-          <a href={downloadUrl(exportPath)} download>
-            <Button variant="outline" size="sm">
-              <DownloadIcon className="size-4" />
-              Ekspor Data
-            </Button>
-          </a>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void downloadExport(exportPath)}
+            disabled={exportBusy}
+          >
+            <DownloadIcon className="size-4" />
+            Ekspor Data
+          </Button>
         </div>
 
-        <AlertBanner message={error} />
+        <ErrorModal
+          open={error !== null}
+          message={error ?? ""}
+          onClose={() => setError(null)}
+          onRetry={
+            failedExport
+              ? () => void downloadExport(failedExport)
+              : file
+                ? () => void submit()
+                : undefined
+          }
+        />
 
         <FormField label="Pilih file impor">
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center transition-colors hover:border-brand-400 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-white/3 dark:hover:border-brand-500">
@@ -223,8 +303,12 @@ export default function ImporEkspor() {
   const [loading, setLoading] = useState(true);
   const [counts, setCounts] = useState({ penerima: 0, lembaga: 0 });
   const [error, setError] = useState<string | null>(null);
+  // Jalur ekspor riwayat harian terakhir yang gagal — untuk "Coba Lagi".
+  const [failedExport, setFailedExport] = useState<string | null>(null);
 
   const load = async () => {
+    setError(null);
+    setFailedExport(null);
     try {
       const [beneficiaries, institutions] = await Promise.all([
         api.beneficiaries(),
@@ -235,9 +319,22 @@ export default function ImporEkspor() {
         lembaga: institutions.data.length,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat data.");
+      setError(toErrorMessage(err, "Gagal memuat data."));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const downloadDailyReports = async () => {
+    setError(null);
+    setFailedExport(null);
+    try {
+      await downloadExportFile("/export/daily-reports", "riwayat-harian.csv");
+    } catch (err) {
+      setFailedExport("/export/daily-reports");
+      setError(
+        toErrorMessage(err, "Gagal mengunduh data ekspor. Silakan coba lagi."),
+      );
     }
   };
 
@@ -257,7 +354,16 @@ export default function ImporEkspor() {
         description="Tambah data massal dari file CSV dan unduh data master untuk pencadangan."
       />
 
-      <AlertBanner message={error} />
+      <ErrorModal
+        open={error !== null}
+        message={error ?? ""}
+        onClose={() => setError(null)}
+        onRetry={
+          failedExport
+            ? () => void downloadDailyReports()
+            : () => void load()
+        }
+      />
       {loading && <LoadingState />}
 
       {!loading && (
@@ -285,12 +391,14 @@ export default function ImporEkspor() {
                 rincian per lembaga.
               </p>
             </div>
-            <a href={downloadUrl("/export/daily-reports")} download>
-              <Button variant="outline" size="sm">
-                <DownloadIcon className="size-4" />
-                Ekspor Riwayat Harian
-              </Button>
-            </a>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void downloadDailyReports()}
+            >
+              <DownloadIcon className="size-4" />
+              Ekspor Riwayat Harian
+            </Button>
           </div>
         </div>
       )}

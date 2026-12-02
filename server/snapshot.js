@@ -227,6 +227,40 @@ export async function buildSnapshot() {
   };
 }
 
+/**
+ * Hitung ulang rincian SATU lembaga dari baris penerima AKTIF saat ini —
+ * cermin buildSnapshot, tapi untuk satu lembaga saja. Dipakai endpoint
+ * refresh arsip: setelah perubahan status dari dialog arsip tanggal
+ * tertentu, rincian lembaga itu di laporan tanggal tersebut dihitung ulang
+ * dari data aktif (bukan dari snapshot beku).
+ */
+export async function computeInstitutionDetailFromLive(institutionId) {
+  const inst = await one(
+    'SELECT id, jenjang FROM institutions WHERE id = $1',
+    [institutionId],
+  );
+  if (!inst) return null;
+  const raw = await many(
+    `SELECT b.kategori, b.kelas, COUNT(*)::int AS jumlah
+     FROM beneficiaries b
+     WHERE b.institution_id = $1 AND b.status = 'aktif'
+     GROUP BY b.kategori, b.kelas`,
+    [institutionId],
+  );
+  const categories = await many(
+    `SELECT kode, nama, jenis, grup FROM categories
+     WHERE jenis = 'penerima' AND is_active = true`,
+  );
+  const categoryMap = new Map(categories.map((c) => [c.kode, c]));
+  const detail = emptyDetail();
+  for (const r of raw) {
+    applyCount(detail, r.kategori, r.kelas, Number(r.jumlah), categoryMap);
+  }
+  deriveSmk(detail, inst.jenjang);
+  detail.total = detailTotal(detail, inst.jenjang);
+  return { detail, jenjang: inst.jenjang };
+}
+
 export async function genderCounts() {
   const rows = await many(`
     SELECT jenis_kelamin, COUNT(*)::int AS jumlah

@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { pool, query, one, many } from './db.js';
 import {
   buildSnapshot,
+  computeInstitutionDetailFromLive,
   DETAIL_KEYS,
   getCurrentProfile,
   genderCounts,
@@ -355,9 +356,17 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
   const status = String(req.query.status || '').trim();
   const institutionId = String(req.query.institution_id || '').trim();
   const kategori = String(req.query.kategori || '').trim();
+  const kategoriIn =
+    req.query.kategori_in === undefined
+      ? null
+      : String(req.query.kategori_in || '').trim();
   const jenisKelamin = String(req.query.jenis_kelamin || '').trim();
   const kelasRaw = String(req.query.kelas || '').trim();
   const kelas = kelasRaw === '' ? null : Number(kelasRaw);
+  const kelasIn =
+    req.query.kelas_in === undefined
+      ? null
+      : String(req.query.kelas_in || '').trim();
   const { page, limit, offset } = buildPagination(req);
 
   const clauses = [];
@@ -375,17 +384,44 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
     params.push(Number(institutionId));
     clauses.push(`b.institution_id = $${params.length}`);
   }
-  if (kategori) {
-    params.push(kategori);
-    clauses.push(`b.kategori = $${params.length}`);
+  if (kategoriIn !== null) {
+    // Daftar kategori (dialog detail lembaga): kategorinya dibatasi ke
+    // milik lembaga itu dan terpilih semua secara default. Daftar kosong
+    // berarti tidak ada kategori yang cocok (ANY dari himpunan kosong).
+    const list = kategoriIn.split(',').map((s) => s.trim()).filter(Boolean);
+    params.push(list);
+    clauses.push(`b.kategori = ANY($${params.length})`);
+    if (kelasIn !== null) {
+      // Kelas hanya membatasi baris berkategori kelas (sd/smk); baris
+      // tanpa kelas (guru, balita, bumil, busui, kader, tk_paud) tetap
+      // lolos. Bila tidak ada kelas yang dipilih, hanya baris tanpa
+      // kelas yang lolos.
+      const kelasList = kelasIn
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n));
+      if (kelasList.length > 0) {
+        params.push(kelasList);
+        clauses.push(
+          `(b.kelas = ANY($${params.length}) OR b.kelas IS NULL)`,
+        );
+      } else {
+        clauses.push(`b.kelas IS NULL`);
+      }
+    }
+  } else {
+    if (kategori) {
+      params.push(kategori);
+      clauses.push(`b.kategori = $${params.length}`);
+    }
+    if (kelas !== null && Number.isFinite(kelas)) {
+      params.push(kelas);
+      clauses.push(`b.kelas = $${params.length}`);
+    }
   }
   if (jenisKelamin) {
     params.push(jenisKelamin);
     clauses.push(`b.jenis_kelamin = $${params.length}`);
-  }
-  if (kelas !== null && Number.isFinite(kelas)) {
-    params.push(kelas);
-    clauses.push(`b.kelas = $${params.length}`);
   }
   const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
 
@@ -780,6 +816,34 @@ app.post('/api/daily-reports/save', auth, asyncRoute(async (req, res) => {
 /* Ubah rincian satu lembaga pada laporan harian yang sudah tersimpan.
    Dipakai halaman Data Penerima Manfaat (mode arsip) untuk mengoreksi
    angka per lembaga per tanggal tanpa mengubah data LIVE. */
+/**
+ * Hitung ulang agregat satu laporan dari SEMUA baris detailnya
+ * (cermin logika buildSnapshot / addDetailToTotals). Dipakai bersama oleh
+ * PUT detail rincian dan POST refresh rincian — satu sumber kebenaran
+ * supaya total tanggal selalu konsisten dengan jumlah baris detail.
+ */
+async function recomputeReportTotals(client, reportId) {
+  const all = await client.query(
+    `SELECT d.*, i.jenjang AS institution_jenjang
+     FROM daily_report_details d
+     LEFT JOIN institutions i ON i.id = d.institution_id
+     WHERE d.daily_report_id = $1`,
+    [reportId],
+  );
+  const totals = Object.fromEntries(Object.keys(KATEGORI).map((key) => [key, 0]));
+  const kategoriJson = Object.fromEntries(GRUP_URUTAN.map((key) => [key, 0]));
+  for (const row of all.rows) {
+    const rowJenjang = row.institution_jenjang ?? null;
+    addDetailToTotals(totals, row, rowJenjang);
+    addDetailToKategoriJson(kategoriJson, row, rowJenjang);
+  }
+  return {
+    totals,
+    kategoriJson,
+    total: Object.values(totals).reduce((a, b) => a + b, 0),
+  };
+}
+
 app.put(
   '/api/daily-reports/:tanggal/details/:institution_id',
   auth,
@@ -876,21 +940,8 @@ app.put(
 
       // Hitung ulang agregat laporan dari SEMUA baris detail
       // (cermin logika buildSnapshot / addDetailToTotals).
-      const all = await client.query(
-        `SELECT d.*, i.jenjang AS institution_jenjang
-         FROM daily_report_details d
-         LEFT JOIN institutions i ON i.id = d.institution_id
-         WHERE d.daily_report_id = $1`,
-        [reportRow.id],
-      );
-      const totals = Object.fromEntries(Object.keys(KATEGORI).map((key) => [key, 0]));
-      const kategoriJson = Object.fromEntries(GRUP_URUTAN.map((key) => [key, 0]));
-      for (const row of all.rows) {
-        const rowJenjang = row.institution_jenjang ?? null;
-        addDetailToTotals(totals, row, rowJenjang);
-        addDetailToKategoriJson(kategoriJson, row, rowJenjang);
-      }
-      const totalBaru = Object.values(totals).reduce((a, b) => a + b, 0);
+      const { totals, kategoriJson, total: totalBaru } =
+        await recomputeReportTotals(client, reportRow.id);
       const totalSebelum = Number(reportRow.total || 0);
 
       const reportCols = [...Object.keys(KATEGORI), 'total'];
@@ -919,6 +970,125 @@ app.put(
 
       await client.query('COMMIT');
       res.json({ report: saved.rows[0], detail: updated.rows[0], total: totalBaru });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }),
+);
+
+/**
+ * Hitung ulang rincian satu lembaga pada laporan tanggal tertentu dari
+ * baris penerima AKTIF saat ini, lalu simpan ke snapshot arsip tanggal
+ * itu (detail lembaga + agregat laporan + log audit).
+ *
+ * Dipakai setelah perubahan status/kategori/kelas dari dialog arsip —
+ * mis. Nonaktifkan massal/per baris — supaya total arsip tanggal itu ikut
+ * berubah. Perubahan dari halaman Daftar Penerima Manfaat (tanpa tanggal)
+ * tidak memanggil endpoint ini, jadi tidak ada snapshot arsip yang
+ * tersentuh dari sana. Hanya tanggal yang laporannya ada yang berubah;
+ * tanggal lain tidak disentuh.
+ */
+app.post(
+  '/api/daily-reports/:tanggal/institutions/:institution_id/refresh',
+  auth,
+  asyncRoute(async (req, res) => {
+    const tanggal = String(req.params.tanggal || '').slice(0, 10);
+    const institutionId = Number(req.params.institution_id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || !Number.isInteger(institutionId)) {
+      return res.status(400).json({ message: 'Tanggal atau lembaga tidak valid.' });
+    }
+
+    const reportRow = await one('SELECT * FROM daily_reports WHERE tanggal = $1', [tanggal]);
+    if (!reportRow) {
+      return res.status(404).json({ message: 'Laporan tidak ditemukan.' });
+    }
+
+    const before = await one(
+      `SELECT d.*, i.nama AS institution_nama, i.tipe AS institution_tipe, i.jenjang AS institution_jenjang
+       FROM daily_report_details d
+       LEFT JOIN institutions i ON i.id = d.institution_id
+       WHERE d.daily_report_id = $1 AND d.institution_id = $2`,
+      [reportRow.id, institutionId],
+    );
+    if (!before) {
+      return res
+        .status(404)
+        .json({ message: 'Rincian lembaga tidak ditemukan untuk laporan ini.' });
+    }
+
+    const computed = await computeInstitutionDetailFromLive(institutionId);
+    if (!computed) {
+      return res.status(404).json({ message: 'Lembaga tidak ditemukan.' });
+    }
+    const next = computed.detail;
+    const jenjang = computed.jenjang;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const detailCols = [...DETAIL_KEYS, 'total'];
+      const detailValues = [
+        ...detailCols.map((key) => Number(next[key] || 0)),
+        JSON.stringify(kategoriJsonFromDetail(next, jenjang)),
+      ];
+      const updated = await client.query(
+        `UPDATE daily_report_details
+         SET ${detailCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
+             kategori_json = $${detailCols.length + 1}, updated_at = NOW()
+         WHERE id = $${detailCols.length + 2} RETURNING *`,
+        [...detailValues, before.id],
+      );
+
+      const { totals, kategoriJson, total: totalBaru } =
+        await recomputeReportTotals(client, reportRow.id);
+      const totalSebelum = Number(reportRow.total || 0);
+
+      const reportCols = [...Object.keys(KATEGORI), 'total'];
+      const reportValues = [...Object.keys(KATEGORI).map((key) => totals[key]), totalBaru];
+      const saved = await client.query(
+        `UPDATE daily_reports
+         SET ${reportCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
+             kategori_json = $${reportCols.length + 1}, updated_at = NOW()
+         WHERE id = $${reportCols.length + 2} RETURNING *`,
+        [...reportValues, JSON.stringify(kategoriJson), reportRow.id],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs
+          (user_id, tanggal_data, aksi, sumber, total_sebelum, total_sesudah, selisih, catatan, created_at, updated_at)
+         VALUES ($1,$2,'update','manual',$3,$4,$5,$6,NOW(),NOW())`,
+        [
+          req.user?.id ?? null,
+          tanggal,
+          totalSebelum,
+          totalBaru,
+          totalBaru - totalSebelum,
+          `Hitung ulang rincian ${before.institution_nama ?? 'lembaga'} pada laporan ${tanggal} dari data penerima aktif.`,
+        ],
+      );
+
+      await client.query('COMMIT');
+      const d = updated.rows[0];
+      const rincian = {};
+      for (const key of DETAIL_KEYS) rincian[key] = Number(d[key] || 0);
+      rincian.total = Number(d.total || 0);
+      res.json({
+        report: saved.rows[0],
+        detail: d,
+        total: totalBaru,
+        institution: {
+          id: institutionId,
+          nama: before.institution_nama ?? '-',
+          tipe: before.institution_tipe ?? '-',
+          jenjang: before.institution_jenjang ?? null,
+          rincian,
+          total: rincian.total,
+        },
+      });
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

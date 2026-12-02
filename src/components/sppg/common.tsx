@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/utils";
 import { type ReactNode } from "react";
 
@@ -113,8 +114,9 @@ export function FormField({
 
 export function LoadingState({ label = "Memuat data..." }: { label?: string }) {
   return (
-    <div className="flex min-h-60 items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400">
-      {label}
+    <div className="flex min-h-60 items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white text-sm text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400">
+      <Spinner className="size-5" />
+      <span>{label}</span>
     </div>
   );
 }
