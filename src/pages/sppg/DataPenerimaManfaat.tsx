@@ -601,9 +601,21 @@ export default function DataPenerimaManfaat() {
       : null;
   const editTotal = editRow
     ? DETAIL_KEYS.reduce((sum, key) => {
-        // SMK turunan: jangan hitung dua kali, Kelas 1-3 sudah dijumlah.
-        if (key === "smk" && editSmkDerived !== null)
-          return sum + editSmkDerived;
+        // SMK turunan: bila Kelas 1-3 sudah terisi, smk adalah turunan
+        // kelas-kelas itu dan tidak ditambah lagi (kelas sudah dijumlah
+        // di atas). Bila kelas masih 0 (baris arsip lama), smk adalah
+        // gabungan tersimpan dan tetap dihitung — cermin aturan server.
+        if (key === "smk" && editSmkDerived !== null) {
+          const kelasFilled =
+            n(watchedDetail.kelas_1) +
+              n(watchedDetail.kelas_2) +
+              n(watchedDetail.kelas_3) +
+              n(editRow.rincian?.kelas_1) +
+              n(editRow.rincian?.kelas_2) +
+              n(editRow.rincian?.kelas_3) >
+            0;
+          return kelasFilled ? sum : sum + editSmkDerived;
+        }
         const value = editableFields(editRow).includes(key)
           ? Number(watchedDetail[key] ?? 0)
           : n(editRow.rincian?.[key]);
