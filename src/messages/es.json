@@ -1064,7 +1064,8 @@
       "save": "Guardar cambios",
       "cancel": "Cancelar",
       "success": "Datos de {institution} para el {tanggal} actualizados. Total de {total} beneficiarios para el {tanggal}.",
-      "invalidNumber": "Ingresa un número entero de 0 o más."
+      "invalidNumber": "Ingresa un número entero de 0 o más.",
+      "smkCalculated": "SMK (calculado automáticamente)"
     },
     "fields": {
       "tk_paud": "Preescolar",

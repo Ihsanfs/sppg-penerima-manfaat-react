@@ -1064,7 +1064,8 @@
       "save": "حفظ التغييرات",
       "cancel": "إلغاء",
       "success": "تم تحديث تفاصيل {institution} بتاريخ {tanggal}. المجموع {total} مستفيدًا بتاريخ {tanggal}.",
-      "invalidNumber": "أدخل عددًا صحيحًا 0 أو أكثر."
+      "invalidNumber": "أدخل عددًا صحيحًا 0 أو أكثر.",
+      "smkCalculated": "المدرسة المهنية (محسوبة تلقائيًا)"
     },
     "fields": {
       "tk_paud": "رياض الأطفال",

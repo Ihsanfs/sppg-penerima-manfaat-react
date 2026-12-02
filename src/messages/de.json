@@ -1064,7 +1064,8 @@
       "save": "Änderungen speichern",
       "cancel": "Abbrechen",
       "success": "Daten von {institution} für den {tanggal} aktualisiert. Insgesamt {total} Leistungsempfänger für den {tanggal}.",
-      "invalidNumber": "Geben Sie eine ganze Zahl ab 0 ein."
+      "invalidNumber": "Geben Sie eine ganze Zahl ab 0 ein.",
+      "smkCalculated": "Berufsschule (automatisch berechnet)"
     },
     "fields": {
       "tk_paud": "Kindergarten",

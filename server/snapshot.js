@@ -58,6 +58,11 @@ function applyCount(detail, kategori, kelas, jumlah, categoryMap) {
   }
 
   const grup = categoryMap.get(kategori)?.grup;
+  if (grup === 'smk' && kategori === 'smk' && kelas !== null && kelas >= 1 && kelas <= 3) {
+    // Kelas 1-3 SMK dirinci per kelas; kolom smk diturunkan dari ketiganya.
+    detail['kelas_' + kelas] += jumlah;
+    return;
+  }
   const grupKeys = { smk: 'smk', guru: 'guru', balita: 'balita', bumil: 'bumil', busui: 'busui', kader: 'kader' };
   if (grup && grupKeys[grup]) {
     detail[grupKeys[grup]] += jumlah;
@@ -68,23 +73,71 @@ function applyCount(detail, kategori, kelas, jumlah, categoryMap) {
   }
 }
 
-function addDetailToTotals(totals, detail) {
-  totals.tk_paud += detail.tk_paud;
-  totals.sd_1_3 += detail.kelas_1 + detail.kelas_2 + detail.kelas_3;
-  totals.sd_4_6 += detail.kelas_4 + detail.kelas_5 + detail.kelas_6;
-  for (const k of ['smk', 'guru', 'balita', 'bumil', 'busui', 'kader']) totals[k] += detail[k];
+/** Kelas 1-3 milik SMK atau SD (bukan kolom gabungan). */
+const SMK_KELAS_KEYS = ['kelas_1', 'kelas_2', 'kelas_3'];
+
+/**
+ * Turunkan kolom smk dari Kelas 1-3 untuk baris SMK, ditambah hitungan smk
+ * tanpa kelas bila ada (mis. baris kategori SMP yang ikut grup smk).
+ * Baris lain tidak berubah: smk mereka sudah berupa angka gabungan (SMP).
+ */
+function deriveSmk(detail, jenjang) {
+  if (jenjang === 'smk') {
+    detail.smk = detail.kelas_1 + detail.kelas_2 + detail.kelas_3 + detail.smk;
+  }
+  return detail;
 }
 
-function addDetailToKategoriJson(kategoriJson, detail) {
-  for (const [legacy, grup] of Object.entries(LEGACY_TO_GRUP)) {
-    if (detail[legacy] !== undefined) kategoriJson[grup] += Number(detail[legacy]);
+/**
+ * Total baris = jumlah bucket daun, tanpa double-count: pada baris SMK,
+ * smk sudah mencakup Kelas 1-3, jadi ketiganya tidak dijumlah lagi.
+ */
+export function detailTotal(detail, jenjang) {
+  const sum = DETAIL_KEYS.reduce((acc, k) => acc + Number(detail[k] || 0), 0);
+  if (jenjang !== 'smk') return sum;
+  return (
+    sum -
+    (Number(detail.kelas_1 || 0) +
+      Number(detail.kelas_2 || 0) +
+      Number(detail.kelas_3 || 0))
+  );
+}
+
+export function addDetailToTotals(totals, detail, jenjang) {
+  totals.tk_paud += Number(detail.tk_paud || 0);
+  // Kelas 1-6 hanya milik SD; Kelas 1-3 baris SMK masuk ke totals.smk.
+  if (jenjang === 'sd') {
+    totals.sd_1_3 +=
+      Number(detail.kelas_1 || 0) +
+      Number(detail.kelas_2 || 0) +
+      Number(detail.kelas_3 || 0);
+    totals.sd_4_6 +=
+      Number(detail.kelas_4 || 0) +
+      Number(detail.kelas_5 || 0) +
+      Number(detail.kelas_6 || 0);
+  }
+  for (const k of ['smk', 'guru', 'balita', 'bumil', 'busui', 'kader']) {
+    totals[k] += Number(detail[k] || 0);
   }
 }
 
-export function kategoriJsonFromDetail(rincian) {
+export function addDetailToKategoriJson(kategoriJson, detail, jenjang) {
+  for (const [legacy, grup] of Object.entries(LEGACY_TO_GRUP)) {
+    if (detail[legacy] === undefined) continue;
+    // Kelas 1-3 baris SMK masuk grup smk, bukan sd_1_3.
+    if (jenjang === 'smk' && SMK_KELAS_KEYS.includes(legacy)) continue;
+    kategoriJson[grup] += Number(detail[legacy]);
+  }
+}
+
+export function kategoriJsonFromDetail(rincian, jenjang) {
   const json = emptyKategoriJson();
   for (const [legacy, grup] of Object.entries(LEGACY_TO_GRUP)) {
-    if (rincian[legacy] !== undefined) json[grup] = Number(rincian[legacy]);
+    if (rincian[legacy] === undefined) continue;
+    // Kelas 1-3 baris SMK masuk grup smk, bukan sd_1_3.
+    if (jenjang === 'smk' && SMK_KELAS_KEYS.includes(legacy)) continue;
+    // Akumulasi (+=), bukan timpa (=): tiga kelas memetakan ke satu grup.
+    json[grup] += Number(rincian[legacy]);
   }
   return json;
 }
@@ -144,9 +197,10 @@ export async function buildSnapshot() {
         }
       }
     }
-    detail.total = DETAIL_KEYS.reduce((sum, k) => sum + detail[k], 0);
-    addDetailToTotals(totals, detail);
-    addDetailToKategoriJson(kategoriJson, detail);
+    deriveSmk(detail, inst.jenjang);
+    detail.total = detailTotal(detail, inst.jenjang);
+    addDetailToTotals(totals, detail, inst.jenjang);
+    addDetailToKategoriJson(kategoriJson, detail, inst.jenjang);
 
     return {
       id: Number(inst.id),

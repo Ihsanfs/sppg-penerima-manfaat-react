@@ -1080,7 +1080,8 @@
       "save": "Simpan Perubahan",
       "cancel": "Batal",
       "success": "Rincian {institution} untuk {tanggal} berhasil diubah. Total {total} penerima manfaat untuk {tanggal}.",
-      "invalidNumber": "Isi bilangan bulat 0 atau lebih."
+      "invalidNumber": "Isi bilangan bulat 0 atau lebih.",
+      "smkCalculated": "SMK (terhitung otomatis)"
     },
     "fields": {
       "tk_paud": "TK / PAUD",

@@ -13,7 +13,9 @@ import {
   GRUP_LABELS,
   KATEGORI,
   kategoriJsonFromDetail,
-  LEGACY_TO_GRUP,
+  detailTotal,
+  addDetailToTotals,
+  addDetailToKategoriJson,
 } from './snapshot.js';
 
 dotenv.config();
@@ -739,7 +741,7 @@ app.post('/api/daily-reports/save', auth, asyncRoute(async (req, res) => {
       ];
       const detailValues = [
         ...detailCols.map((k) => Number(detail[k] || 0)),
-        JSON.stringify(kategoriJsonFromDetail(detail)),
+        JSON.stringify(kategoriJsonFromDetail(detail, row.jenjang)),
       ];
       await client.query(
         `INSERT INTO daily_report_details
@@ -794,7 +796,7 @@ app.put(
     }
 
     const before = await one(
-      `SELECT d.*, i.nama AS institution_nama
+      `SELECT d.*, i.nama AS institution_nama, i.jenjang AS institution_jenjang
        FROM daily_report_details d
        LEFT JOIN institutions i ON i.id = d.institution_id
        WHERE d.daily_report_id = $1 AND d.institution_id = $2`,
@@ -827,7 +829,33 @@ app.put(
     const next = {};
     for (const key of DETAIL_KEYS) next[key] = Number(before[key] || 0);
     Object.assign(next, updates);
-    next.total = DETAIL_KEYS.reduce((sum, key) => sum + next[key], 0);
+    const jenjang = before.institution_jenjang ?? null;
+    if (jenjang === 'smk') {
+      // Kolom smk baris SMK adalah turunan Kelas 1-3, bukan angka yang
+      // diubah langsung: hitung ulang dari kelas yang baru (nilai smk di
+      // body, bila ada, diabaikan). Baris arsip lama (kelas_1..3 masih 0,
+      // smk tersimpan gabungan): selama kelas belum diisi, pertahankan
+      // smk lama supaya total tidak jatuh.
+      const beforeKelas =
+        Number(before.kelas_1 || 0) +
+        Number(before.kelas_2 || 0) +
+        Number(before.kelas_3 || 0);
+      const nextKelas =
+        Number(next.kelas_1 || 0) +
+        Number(next.kelas_2 || 0) +
+        Number(next.kelas_3 || 0);
+      if (nextKelas === 0 && beforeKelas === 0) {
+        next.smk = Number(before.smk || 0);
+      } else {
+        // Sisa smk tanpa kelas (biasanya 0) dipertahankan dari sebelum edit.
+        const lump =
+          beforeKelas > 0
+            ? Math.max(0, Number(before.smk || 0) - beforeKelas)
+            : 0;
+        next.smk = nextKelas + lump;
+      }
+    }
+    next.total = detailTotal(next, jenjang);
 
     const client = await pool.connect();
     try {
@@ -836,7 +864,7 @@ app.put(
       const detailCols = [...DETAIL_KEYS, 'total'];
       const detailValues = [
         ...detailCols.map((key) => next[key]),
-        JSON.stringify(kategoriJsonFromDetail(next)),
+        JSON.stringify(kategoriJsonFromDetail(next, jenjang)),
       ];
       const updated = await client.query(
         `UPDATE daily_report_details
@@ -849,23 +877,18 @@ app.put(
       // Hitung ulang agregat laporan dari SEMUA baris detail
       // (cermin logika buildSnapshot / addDetailToTotals).
       const all = await client.query(
-        'SELECT * FROM daily_report_details WHERE daily_report_id = $1',
+        `SELECT d.*, i.jenjang AS institution_jenjang
+         FROM daily_report_details d
+         LEFT JOIN institutions i ON i.id = d.institution_id
+         WHERE d.daily_report_id = $1`,
         [reportRow.id],
       );
       const totals = Object.fromEntries(Object.keys(KATEGORI).map((key) => [key, 0]));
       const kategoriJson = Object.fromEntries(GRUP_URUTAN.map((key) => [key, 0]));
       for (const row of all.rows) {
-        totals.tk_paud += Number(row.tk_paud || 0);
-        totals.sd_1_3 +=
-          Number(row.kelas_1 || 0) + Number(row.kelas_2 || 0) + Number(row.kelas_3 || 0);
-        totals.sd_4_6 +=
-          Number(row.kelas_4 || 0) + Number(row.kelas_5 || 0) + Number(row.kelas_6 || 0);
-        for (const key of ['smk', 'guru', 'balita', 'bumil', 'busui', 'kader']) {
-          totals[key] += Number(row[key] || 0);
-        }
-        for (const [legacy, grup] of Object.entries(LEGACY_TO_GRUP)) {
-          kategoriJson[grup] += Number(row[legacy] || 0);
-        }
+        const rowJenjang = row.institution_jenjang ?? null;
+        addDetailToTotals(totals, row, rowJenjang);
+        addDetailToKategoriJson(kategoriJson, row, rowJenjang);
       }
       const totalBaru = Object.values(totals).reduce((a, b) => a + b, 0);
       const totalSebelum = Number(reportRow.total || 0);

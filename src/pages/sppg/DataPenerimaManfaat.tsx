@@ -173,7 +173,7 @@ function editableFields(row: SnapshotInstitution): DailyReportDetailKey[] {
   if (row.jenjang === "tk_paud") return ["tk_paud", "guru"];
   if (row.jenjang === "sd")
     return ["kelas_1", "kelas_2", "kelas_3", "kelas_4", "kelas_5", "kelas_6", "guru"];
-  if (row.jenjang === "smk") return ["smk", "guru"];
+  if (row.jenjang === "smk") return ["kelas_1", "kelas_2", "kelas_3", "guru"];
   return ["guru"];
 }
 
@@ -577,8 +577,33 @@ export default function DataPenerimaManfaat() {
   }, [detailRows]);
 
   const watchedDetail = useWatch({ control: editForm.control });
+  /**
+   * SMK pada baris SMK adalah turunan Kelas 1-3 (bukan angka yang diubah
+   * langsung). Baris arsip lama (kelas masih 0, smk gabungan) mempertahankan
+   * smk lama sampai kelas mulai diisi — cermin aturan server di PUT
+   * /api/daily-reports/:tanggal/details/:institution_id.
+   */
+  const editSmkDerived =
+    editRow?.jenjang === "smk"
+      ? (() => {
+          const kelasSum =
+            n(watchedDetail.kelas_1) +
+            n(watchedDetail.kelas_2) +
+            n(watchedDetail.kelas_3);
+          const beforeKelas =
+            n(editRow.rincian?.kelas_1) +
+            n(editRow.rincian?.kelas_2) +
+            n(editRow.rincian?.kelas_3);
+          return kelasSum > 0 || beforeKelas > 0
+            ? kelasSum
+            : n(editRow.rincian?.smk);
+        })()
+      : null;
   const editTotal = editRow
     ? DETAIL_KEYS.reduce((sum, key) => {
+        // SMK turunan: jangan hitung dua kali, Kelas 1-3 sudah dijumlah.
+        if (key === "smk" && editSmkDerived !== null)
+          return sum + editSmkDerived;
         const value = editableFields(editRow).includes(key)
           ? Number(watchedDetail[key] ?? 0)
           : n(editRow.rincian?.[key]);
@@ -939,7 +964,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                         </td>
                         {[1, 2, 3, 4, 5, 6].map((kelas) => (
                           <td key={kelas} className="px-2 py-2">
-                            {row.jenjang === "sd"
+                            {row.jenjang === "sd" || row.jenjang === "smk"
                               ? dash(row.rincian?.[`kelas_${kelas}`])
                               : "-"}
                           </td>
@@ -1380,6 +1405,16 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                   );
                 })}
               </div>
+              {editSmkDerived !== null && (
+                <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2.5 dark:bg-white/5">
+                  <span className="text-sm font-semibold text-gray-600 dark:text-gray-300">
+                    {t("editDetail.smkCalculated")}
+                  </span>
+                  <span className="text-lg font-extrabold text-gray-800 tabular-nums dark:text-white/90">
+                    {editSmkDerived}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2.5 dark:bg-green-500/15">
                 <span className="text-sm font-bold text-green-800 dark:text-green-300">
                   {t("editDetail.total")}
