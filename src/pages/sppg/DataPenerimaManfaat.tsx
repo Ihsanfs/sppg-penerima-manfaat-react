@@ -1,9 +1,27 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
 import { api } from "@/api";
 import { AlertBanner, LoadingState } from "@/components/sppg/common";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { DataPenerimaManfaatData } from "@/pages/sppg/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { useTranslations } from "@/i18n";
+import type {
+  DailyReportDetailKey,
+  DataPenerimaManfaatData,
+  SnapshotInstitution,
+} from "@/pages/sppg/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const GRUP_URUTAN = [
@@ -115,6 +133,56 @@ function buildCalendar(
 const n = (value: unknown) => Number(value || 0);
 const dash = (value: unknown) => (n(value) > 0 ? String(n(value)) : "-");
 
+const DETAIL_KEYS: DailyReportDetailKey[] = [
+  "tk_paud",
+  "kelas_1",
+  "kelas_2",
+  "kelas_3",
+  "kelas_4",
+  "kelas_5",
+  "kelas_6",
+  "smk",
+  "guru",
+  "balita",
+  "bumil",
+  "busui",
+  "kader",
+];
+
+/** Rincian yang bisa diubah untuk satu baris lembaga, mengikuti kolom tabel. */
+function editableFields(row: SnapshotInstitution): DailyReportDetailKey[] {
+  if (row.tipe === "posyandu") return ["balita", "bumil", "busui", "kader"];
+  if (row.jenjang === "tk_paud") return ["tk_paud", "guru"];
+  if (row.jenjang === "sd")
+    return ["kelas_1", "kelas_2", "kelas_3", "kelas_4", "kelas_5", "kelas_6", "guru"];
+  if (row.jenjang === "smk") return ["smk", "guru"];
+  return ["guru"];
+}
+
+function buildDetailSchema(message: string) {
+  const field = z.coerce
+    .number({ invalid_type_error: message })
+    .int(message)
+    .min(0, message);
+  return z.object({
+    tk_paud: field,
+    kelas_1: field,
+    kelas_2: field,
+    kelas_3: field,
+    kelas_4: field,
+    kelas_5: field,
+    kelas_6: field,
+    smk: field,
+    guru: field,
+    balita: field,
+    bumil: field,
+    busui: field,
+    kader: field,
+  });
+}
+
+type DetailFormValues = z.infer<ReturnType<typeof buildDetailSchema>>;
+
 export default function DataPenerimaManfaat() {
   const today = todayISO();
   const [tanggal, setTanggal] = useState(today);
@@ -125,6 +193,20 @@ export default function DataPenerimaManfaat() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tanggalSimpan, setTanggalSimpan] = useState(today);
+  const t = useTranslations("dataPenerimaManfaat");
+  const [editRow, setEditRow] = useState<SnapshotInstitution | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+
+  const detailSchema = useMemo(
+    () => buildDetailSchema(t("editDetail.invalidNumber")),
+    [t],
+  );
+  const editForm = useForm<DetailFormValues>({
+    resolver: zodResolver(detailSchema),
+    defaultValues: Object.fromEntries(
+      DETAIL_KEYS.map((key) => [key, 0]),
+    ) as DetailFormValues,
+  });
 
   const load = useCallback(
     (targetTanggal: string, targetBulan: string) => {
@@ -142,6 +224,75 @@ export default function DataPenerimaManfaat() {
   useEffect(() => {
     load(tanggal, bulan);
   }, [tanggal, bulan, load]);
+
+  // Arsip tersimpan (bukan hari ini, bukan carry-forward): rinciannya bisa diubah.
+  const isArchiveSaved = Boolean(
+    data && !data.isToday && data.report && !data.fallbackDate,
+  );
+
+  const openEdit = (row: SnapshotInstitution) => {
+    editForm.reset(
+      Object.fromEntries(
+        DETAIL_KEYS.map((key) => [key, n(row.rincian?.[key])]),
+      ) as DetailFormValues,
+    );
+    setEditRow(row);
+  };
+
+  const watchedDetail = useWatch({ control: editForm.control });
+  const editTotal = editRow
+    ? DETAIL_KEYS.reduce((sum, key) => {
+        const value = editableFields(editRow).includes(key)
+          ? Number(watchedDetail[key] ?? 0)
+          : n(editRow.rincian?.[key]);
+        return sum + (Number.isFinite(value) ? value : 0);
+      }, 0)
+    : 0;
+
+  const submitEdit = async (values: DetailFormValues) => {
+    if (!editRow || !data) return;
+    const body = Object.fromEntries(
+      editableFields(editRow).map((key) => [key, values[key]]),
+    );
+    setEditSaving(true);
+    setError(null);
+    setFlash(null);
+    try {
+      const result = await api.updateDailyReportDetail(
+        data.tanggal,
+        editRow.id,
+        body,
+      );
+      setFlash(
+        t("editDetail.success", {
+          institution: editRow.nama,
+          tanggal: formatShort(data.tanggal),
+          total: result.total,
+        }),
+      );
+      setEditRow(null);
+      load(tanggal, bulan);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const namaLembaga = (row: SnapshotInstitution) =>
+    isArchiveSaved ? (
+      <button
+        type="button"
+        onClick={() => openEdit(row)}
+        className="font-semibold text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
+      >
+        {row.nama}
+      </button>
+    ) : (
+      <span className="font-semibold text-gray-800 dark:text-white/90">
+        {row.nama}
+      </span>
+    );
 
   const snapshot = data?.snapshot;
   const institusi = snapshot?.institusi ?? [];
@@ -377,7 +528,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
           {data.report.saved_at
             ? new Date(data.report.saved_at).toLocaleString("id-ID")
             : "-"}
-          . Data arsip hanya untuk dilihat.
+          . {t("archiveEditHint")}
         </div>
       )}
 
@@ -432,9 +583,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                           {index + 1}
                         </td>
                         <td className="px-2 py-2 text-left">
-                          <span className="font-semibold text-gray-800 dark:text-white/90">
-                            {row.nama}
-                          </span>
+                          {namaLembaga(row)}
                           {row.jenjang && (
                             <Badge
                               size="sm"
@@ -561,9 +710,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                           {index + 1}
                         </td>
                         <td className="px-2 py-2 text-left">
-                          <span className="font-semibold text-gray-800 dark:text-white/90">
-                            {row.nama}
-                          </span>
+                          {namaLembaga(row)}
                           <Badge
                             size="sm"
                             variant="light"
@@ -853,6 +1000,73 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
           </div>
         </div>
       )}
+
+      <Dialog
+        open={editRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditRow(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("editDetail.title")}</DialogTitle>
+            <DialogDescription>
+              {editRow
+                ? t("editDetail.description", {
+                    institution: editRow.nama,
+                    tanggal: formatShort(data?.tanggal ?? tanggal),
+                  })
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {editRow && (
+            <form
+              onSubmit={editForm.handleSubmit(submitEdit)}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                {editableFields(editRow).map((key) => {
+                  const error = editForm.formState.errors[key];
+                  return (
+                    <Field key={key}>
+                      <FieldLabel>{t(`fields.${key}`)}</FieldLabel>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        inputMode="numeric"
+                        {...editForm.register(key)}
+                        aria-invalid={Boolean(error)}
+                      />
+                      <FieldError errors={[error]} />
+                    </Field>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2.5 dark:bg-green-500/15">
+                <span className="text-sm font-bold text-green-800 dark:text-green-300">
+                  {t("editDetail.total")}
+                </span>
+                <span className="text-2xl font-extrabold text-green-700 dark:text-green-200">
+                  {editTotal}
+                </span>
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditRow(null)}
+                >
+                  {t("editDetail.cancel")}
+                </Button>
+                <Button type="submit" disabled={editSaving}>
+                  {t("editDetail.save")}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

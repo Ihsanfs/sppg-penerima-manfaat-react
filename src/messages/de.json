@@ -1054,5 +1054,32 @@
       },
       "noEmployees": "Keine Mitarbeiter gefunden, die den gewählten Kriterien entsprechen."
     }
+  },
+  "dataPenerimaManfaat": {
+    "archiveEditHint": "Klicken Sie auf den Namen einer Einrichtung, um ihre Daten zu bearbeiten.",
+    "editDetail": {
+      "title": "Einrichtungsdaten bearbeiten",
+      "description": "Bearbeiten Sie die Anzahl der Leistungsempfänger von {institution} am {tanggal}.",
+      "total": "Gesamt",
+      "save": "Änderungen speichern",
+      "cancel": "Abbrechen",
+      "success": "Daten von {institution} für den {tanggal} aktualisiert. Insgesamt {total} Leistungsempfänger für den {tanggal}.",
+      "invalidNumber": "Geben Sie eine ganze Zahl ab 0 ein."
+    },
+    "fields": {
+      "tk_paud": "Kindergarten",
+      "kelas_1": "Klasse 1",
+      "kelas_2": "Klasse 2",
+      "kelas_3": "Klasse 3",
+      "kelas_4": "Klasse 4",
+      "kelas_5": "Klasse 5",
+      "kelas_6": "Klasse 6",
+      "smk": "Berufsschule",
+      "guru": "Lehrkräfte",
+      "balita": "Kleinkinder",
+      "bumil": "Schwangere",
+      "busui": "Stillende Mütter",
+      "kader": "Kader"
+    }
   }
 }

@@ -68,6 +68,21 @@ export type DailyReport = {
   [key: string]: unknown;
 };
 
+export type DailyReportDetailKey =
+  | "tk_paud"
+  | "kelas_1"
+  | "kelas_2"
+  | "kelas_3"
+  | "kelas_4"
+  | "kelas_5"
+  | "kelas_6"
+  | "smk"
+  | "guru"
+  | "balita"
+  | "bumil"
+  | "busui"
+  | "kader";
+
 export type DailyReportDetail = {
   id: number;
   daily_report_id: number;

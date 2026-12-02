@@ -1054,5 +1054,32 @@
       },
       "noEmployees": "No se encontraron empleados que coincidan con los criterios seleccionados."
     }
+  },
+  "dataPenerimaManfaat": {
+    "archiveEditHint": "Haz clic en el nombre de una institución para editar sus datos.",
+    "editDetail": {
+      "title": "Editar datos de la institución",
+      "description": "Edita la cantidad de beneficiarios de {institution} para el {tanggal}.",
+      "total": "Total",
+      "save": "Guardar cambios",
+      "cancel": "Cancelar",
+      "success": "Datos de {institution} para el {tanggal} actualizados. Total de {total} beneficiarios para el {tanggal}.",
+      "invalidNumber": "Ingresa un número entero de 0 o más."
+    },
+    "fields": {
+      "tk_paud": "Preescolar",
+      "kelas_1": "1.º de primaria",
+      "kelas_2": "2.º de primaria",
+      "kelas_3": "3.º de primaria",
+      "kelas_4": "4.º de primaria",
+      "kelas_5": "5.º de primaria",
+      "kelas_6": "6.º de primaria",
+      "smk": "SMK",
+      "guru": "Docentes",
+      "balita": "Niños pequeños",
+      "bumil": "Embarazadas",
+      "busui": "Madres lactantes",
+      "kader": "Cuadros"
+    }
   }
 }

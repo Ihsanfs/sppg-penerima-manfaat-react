@@ -6,6 +6,7 @@ import type {
   Category,
   DailyReport,
   DailyReportDetail,
+  DailyReportDetailKey,
   DataPenerimaManfaatData,
   GisData,
   ImportResult,
@@ -92,6 +93,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       aborted
         ? "Permintaan melebihi batas waktu. Silakan coba lagi."
         : "Tidak dapat terhubung ke server. Periksa koneksi internet Anda.",
+      { cause: error },
     );
   } finally {
     window.clearTimeout(timeout);
@@ -189,6 +191,15 @@ export const api = {
     ),
   saveDailyReport: (body: { tanggal?: string; sumber?: string; catatan?: string }) =>
     api.post<{ report: DailyReport; total: number }>("/daily-reports/save", body),
+  updateDailyReportDetail: (
+    tanggal: string,
+    institutionId: number,
+    body: Partial<Record<DailyReportDetailKey, number>>,
+  ) =>
+    api.put<{ report: DailyReport; detail: DailyReportDetail; total: number }>(
+      `/daily-reports/${tanggal}/details/${institutionId}`,
+      body,
+    ),
   dataPenerimaManfaat: (params: { tanggal?: string; bulan?: string } = {}) => {
     const search = new URLSearchParams();
     if (params.tanggal) search.set("tanggal", params.tanggal);

@@ -1070,5 +1070,32 @@
       },
       "noEmployees": "No employees found matching the selected criteria."
     }
+  },
+  "dataPenerimaManfaat": {
+    "archiveEditHint": "Klik nama lembaga untuk mengubah rinciannya.",
+    "editDetail": {
+      "title": "Ubah Rincian Lembaga",
+      "description": "Ubah jumlah penerima manfaat {institution} untuk tanggal {tanggal}.",
+      "total": "Total",
+      "save": "Simpan Perubahan",
+      "cancel": "Batal",
+      "success": "Rincian {institution} untuk {tanggal} berhasil diubah. Total {total} penerima manfaat untuk {tanggal}.",
+      "invalidNumber": "Isi bilangan bulat 0 atau lebih."
+    },
+    "fields": {
+      "tk_paud": "TK / PAUD",
+      "kelas_1": "Kelas 1",
+      "kelas_2": "Kelas 2",
+      "kelas_3": "Kelas 3",
+      "kelas_4": "Kelas 4",
+      "kelas_5": "Kelas 5",
+      "kelas_6": "Kelas 6",
+      "smk": "SMK",
+      "guru": "Guru",
+      "balita": "Balita",
+      "bumil": "Ibu Hamil",
+      "busui": "Ibu Menyusui",
+      "kader": "Kader"
+    }
   }
 }
