@@ -142,7 +142,8 @@
       "minAgo": "hace {count} min",
       "hrAgo": "hace {count} h",
       "viewAll": "Ver todas las notificaciones"
-    }
+    },
+    "identityName": "SPPG Samarang"
   },
   "userDropdown": {
     "editProfile": "Editar perfil",
@@ -1150,6 +1151,24 @@
         "confirmButton": "Eliminar",
         "deleting": "Eliminando...",
         "cancel": "Cancelar"
+      },
+      "bulkDeactivate": {
+        "button": "Desactivar seleccionados ({count})",
+        "title": "Desactivar beneficiarios seleccionados",
+        "description": "Se cambiará el estado de {count} beneficiarios a Inactivo. Los datos se conservan y se pueden reactivar.",
+        "selectedTitle": "Beneficiarios que se desactivarán",
+        "andMore": "y {count} beneficiarios más",
+        "reason": "Motivo de la desactivación (obligatorio)",
+        "reasonPlaceholder": "Explique el motivo de la desactivación...",
+        "reasonRequired": "El motivo de la desactivación es obligatorio.",
+        "deactivate": "Desactivar",
+        "cancel": "Cancelar",
+        "deactivating": "Desactivando...",
+        "deactivated": "Se desactivaron {count} beneficiarios.",
+        "partialFailed": "No se pudieron desactivar {failed} de {total} beneficiarios seleccionados.",
+        "noneActive": "Los beneficiarios seleccionados ya están inactivos.",
+        "selectAll": "Seleccionar todo",
+        "selectRow": "Seleccionar {nama}"
       }
     }
   },
@@ -1180,7 +1199,8 @@
     "table": {
       "no": "N.º",
       "selectAll": "Seleccionar todas las filas de esta página",
-      "selectRow": "Seleccionar {nama}"
+      "selectRow": "Seleccionar {nama}",
+      "pageSize": "Filas por página"
     },
     "bulkDelete": {
       "button": "Eliminar seleccionados ({count})",
@@ -1196,6 +1216,22 @@
       "deleting": "Eliminando...",
       "deleted": "Se eliminaron {count} beneficiarios.",
       "partialFailed": "No se pudieron eliminar {failed} de {total} beneficiarios seleccionados."
+    },
+    "bulkDeactivate": {
+      "button": "Desactivar seleccionados ({count})",
+      "title": "Desactivar beneficiarios seleccionados",
+      "description": "Se cambiará el estado de {count} beneficiarios a Inactivo. Los datos se conservan y se pueden reactivar.",
+      "selectedTitle": "Beneficiarios que se desactivarán",
+      "andMore": "y {count} beneficiarios más",
+      "reason": "Motivo de la desactivación (obligatorio)",
+      "reasonPlaceholder": "Explique el motivo de la desactivación...",
+      "reasonRequired": "El motivo de la desactivación es obligatorio.",
+      "deactivate": "Desactivar",
+      "cancel": "Cancelar",
+      "deactivating": "Desactivando...",
+      "deactivated": "Se desactivaron {count} beneficiarios.",
+      "partialFailed": "No se pudieron desactivar {failed} de {total} beneficiarios seleccionados.",
+      "noneActive": "Los beneficiarios seleccionados ya están inactivos."
     }
   }
 }

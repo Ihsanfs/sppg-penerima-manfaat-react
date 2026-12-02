@@ -7,15 +7,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown";
 import { ChevronDownIcon, LogOutIcon, UserCircleIcon } from "@/icons";
+import { useTranslations } from "@/i18n";
 import { cn } from "@/utils";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
 export default function UserDropdown() {
+  const t = useTranslations("header");
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const user = getStoredUser();
-  const displayName = user?.name || "Admin SPPG";
+  // Identitas area admin menampilkan nama SPPG, bukan judul "Admin".
+  const displayName = t("identityName");
   const displayEmail = user?.email || "admin@sppg.test";
 
   const handleLogout = () => {

@@ -6,6 +6,7 @@ import { AlertBanner, LoadingState } from "@/components/sppg/common";
 import { PageMeta } from "@/components/shared/page-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -221,6 +222,15 @@ export default function DataPenerimaManfaat() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
+  /** Pilihan checkbox nonaktifkan massal di dialog detail lembaga. */
+  const [detailSelectedIds, setDetailSelectedIds] = useState<
+    ReadonlySet<number>
+  >(new Set());
+  const [detailBulkDeactivateOpen, setDetailBulkDeactivateOpen] =
+    useState(false);
+  const [detailBulkDeactivateReason, setDetailBulkDeactivateReason] =
+    useState("");
+  const [detailBulkDeactivating, setDetailBulkDeactivating] = useState(false);
   /** Teks yang diketik di kotak pencarian dialog detail lembaga. */
   const [detailSearch, setDetailSearch] = useState("");
   /** Kata kunci pencarian yang sudah diterapkan ke server (debounce). */
@@ -354,6 +364,7 @@ export default function DataPenerimaManfaat() {
     setDetailPage(1);
     setDetailError(null);
     setDetailNotice(null);
+    setDetailSelectedIds(new Set());
     setDetailSearch("");
     setDetailQuery("");
     if (!categoryOptions) {
@@ -374,6 +385,7 @@ export default function DataPenerimaManfaat() {
     detailRequestRef.current += 1;
     setDetailRow(null);
     setDetailNotice(null);
+    setDetailSelectedIds(new Set());
     setDetailSearch("");
     setDetailQuery("");
   };
@@ -500,6 +512,96 @@ export default function DataPenerimaManfaat() {
     } finally {
       setRowBusyId(null);
     }
+  };
+
+  const toggleDetailSelection = (id: number, checked: boolean) => {
+    setDetailSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const toggleDetailAll = (checked: boolean) => {
+    if (checked) {
+      setDetailSelectedIds(new Set(detailRows.map((row) => row.id)));
+    } else {
+      setDetailSelectedIds(new Set());
+    }
+  };
+
+  // Penerima terpilih di dialog ini yang masih aktif — hanya mereka yang
+  // akan dinonaktifkan; yang sudah non aktif dilewati.
+  const detailDeactivateTargets = detailRows
+    .filter(
+      (row) => detailSelectedIds.has(row.id) && row.status === "aktif",
+    )
+    .sort((a, b) => a.id - b.id);
+
+  const openDetailBulkDeactivate = () => {
+    if (detailDeactivateTargets.length === 0) {
+      setDetailError(t("detail.bulkDeactivate.noneActive"));
+      return;
+    }
+    setDetailBulkDeactivateReason("");
+    setDetailNotice(null);
+    setDetailError(null);
+    setDetailBulkDeactivateOpen(true);
+  };
+
+  // Nonaktifkan massal di dialog detail lembaga: pola sama seperti halaman
+  // Daftar Penerima — status jadi non_aktif, data tetap tersimpan dan bisa
+  // diaktifkan kembali; badan PUT harus lengkap seperti toggle per baris.
+  const confirmDetailBulkDeactivate = async () => {
+    if (detailDeactivateTargets.length === 0) return;
+    if (!detailBulkDeactivateReason.trim()) {
+      setDetailError(t("detail.bulkDeactivate.reasonRequired"));
+      return;
+    }
+    setDetailBulkDeactivating(true);
+    setDetailError(null);
+    const reason = detailBulkDeactivateReason.trim();
+    let success = 0;
+    let failed = 0;
+    for (const row of detailDeactivateTargets) {
+      try {
+        const updated = await api.updateBeneficiary(row.id, {
+          institution_id: row.institution_id,
+          nama: row.nama,
+          nik: row.nik,
+          nisn: row.nisn,
+          jenis_kelamin: row.jenis_kelamin,
+          kategori: row.kategori,
+          kelas: row.kelas,
+          jurusan: row.jurusan,
+          status: "non_aktif",
+          bulan: row.bulan,
+          tahun: row.tahun,
+          keterangan: row.keterangan,
+          alasan: reason,
+        });
+        applyUpdatedBeneficiary(updated);
+        success += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setDetailBulkDeactivating(false);
+    setDetailBulkDeactivateOpen(false);
+    setDetailBulkDeactivateReason("");
+    setDetailSelectedIds(new Set());
+    if (success > 0)
+      setDetailNotice(
+        t("detail.bulkDeactivate.deactivated", { count: success }),
+      );
+    if (failed > 0)
+      setDetailError(
+        t("detail.bulkDeactivate.partialFailed", {
+          failed,
+          total: detailDeactivateTargets.length,
+        }),
+      );
   };
 
   const openDeleteBeneficiary = (row: Beneficiary) => {
@@ -1548,6 +1650,39 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     })}
                   </span>
                 </div>
+                {detailRows.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                      <Checkbox
+                        aria-label={t("detail.bulkDeactivate.selectAll")}
+                        checked={
+                          detailRows.length > 0 &&
+                          detailSelectedIds.size === detailRows.length
+                        }
+                        indeterminate={
+                          detailSelectedIds.size > 0 &&
+                          detailSelectedIds.size < detailRows.length
+                        }
+                        onCheckedChange={(checked) =>
+                          toggleDetailAll(checked === true)
+                        }
+                      />
+                      {t("detail.bulkDeactivate.selectAll")}
+                    </label>
+                    {detailSelectedIds.size > 0 && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        className="bg-amber-600 text-white hover:bg-amber-700"
+                        onClick={openDetailBulkDeactivate}
+                      >
+                        {t("detail.bulkDeactivate.button", {
+                          count: detailSelectedIds.size,
+                        })}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-2 custom-scrollbar max-h-[45vh] space-y-4 overflow-y-auto pe-1">
                   {detailLoading && detailRows.length === 0 && <LoadingState />}
                   {detailError && (
@@ -1578,6 +1713,11 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                         <table className="w-full min-w-[600px] text-sm">
                           <thead>
                             <tr className="border-b border-gray-200 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                              <th className="w-8 py-2 pe-2">
+                                <span className="sr-only">
+                                  {t("detail.bulkDeactivate.selectRow")}
+                                </span>
+                              </th>
                               <th className="w-10 py-2 pe-2 text-start font-semibold tabular-nums">
                                 {t("detail.table.no")}
                               </th>
@@ -1604,6 +1744,21 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                                 key={row.id}
                                 className="border-b border-gray-100 dark:border-gray-800"
                               >
+                                <td className="py-2 pe-2">
+                                  <Checkbox
+                                    aria-label={t(
+                                      "detail.bulkDeactivate.selectRow",
+                                      { nama: row.nama },
+                                    )}
+                                    checked={detailSelectedIds.has(row.id)}
+                                    onCheckedChange={(checked) =>
+                                      toggleDetailSelection(
+                                        row.id,
+                                        checked === true,
+                                      )
+                                    }
+                                  />
+                                </td>
                                 <td className="py-2 pe-2 text-gray-500 tabular-nums dark:text-gray-400">
                                   {detailRowNumbers.get(row.id) ?? "—"}
                                 </td>
@@ -1916,6 +2071,78 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
               </DialogFooter>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={detailBulkDeactivateOpen}
+        onOpenChange={(open) => {
+          if (!open) setDetailBulkDeactivateOpen(false);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("detail.bulkDeactivate.title")}</DialogTitle>
+            <DialogDescription>
+              {t("detail.bulkDeactivate.description", {
+                count: detailDeactivateTargets.length,
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-white/3">
+              <p className="text-xs font-bold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                {t("detail.bulkDeactivate.selectedTitle")}
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 ps-5 font-medium text-gray-800 dark:text-white/90">
+                {detailDeactivateTargets.slice(0, 5).map((row) => (
+                  <li key={row.id}>{row.nama}</li>
+                ))}
+              </ul>
+              {detailDeactivateTargets.length > 5 && (
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {t("detail.bulkDeactivate.andMore", {
+                    count: detailDeactivateTargets.length - 5,
+                  })}
+                </p>
+              )}
+            </div>
+            <Field>
+              <FieldLabel htmlFor="detail-bulk-deactivate-alasan">
+                {t("detail.bulkDeactivate.reason")}
+              </FieldLabel>
+              <Textarea
+                id="detail-bulk-deactivate-alasan"
+                value={detailBulkDeactivateReason}
+                onChange={(event) =>
+                  setDetailBulkDeactivateReason(event.target.value)
+                }
+                placeholder={t("detail.bulkDeactivate.reasonPlaceholder")}
+              />
+            </Field>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDetailBulkDeactivateOpen(false)}
+              >
+                {t("detail.bulkDeactivate.cancel")}
+              </Button>
+              <Button
+                type="button"
+                className="bg-amber-600 text-white hover:bg-amber-700"
+                disabled={
+                  detailBulkDeactivating ||
+                  !detailBulkDeactivateReason.trim()
+                }
+                onClick={() => void confirmDetailBulkDeactivate()}
+              >
+                {detailBulkDeactivating
+                  ? t("detail.bulkDeactivate.deactivating")
+                  : t("detail.bulkDeactivate.deactivate")}
+              </Button>
+            </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

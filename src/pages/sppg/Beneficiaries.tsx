@@ -47,9 +47,10 @@ const STATUS_LABEL: Record<string, string> = {
   lulus: "Lulus",
 };
 
-// Ukuran satu halaman tabel — sama dengan pageSize DataTable; dipakai juga
-// untuk menghitung nomor global (halaman 2 mulai 11) dan jumlah halaman.
-const PAGE_SIZE = 10;
+// Pilihan jumlah baris per halaman tabel (default 10); dipakai juga untuk
+// menghitung nomor global (halaman 2 mulai 11) dan jumlah halaman.
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200];
+const DEFAULT_PAGE_SIZE = 10;
 
 type FormState = {
   institution_id: string;
@@ -175,6 +176,7 @@ export default function Beneficiaries() {
   // Paginasi server-side: hanya halaman yang sedang tampil yang dimuat
   // (SATU request kecil per halaman); total berasal dari respons server.
   const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [total, setTotal] = useState(0);
 
   // Pilihan checkbox untuk hapus massal (disimpan per id agar tetap terpilih
@@ -187,9 +189,18 @@ export default function Beneficiaries() {
   const [selectedNames, setSelectedNames] = useState<Record<number, string>>(
     {},
   );
+  // Baris lengkap penerima yang terpilih, per id — dipakai nonaktifkan
+  // massal untuk membangun badan PUT (server menimpa kolom yang tidak
+  // dikirim, jadi badan harus lengkap seperti toggle per baris).
+  const [selectedRows, setSelectedRows] = useState<Record<number, Beneficiary>>(
+    {},
+  );
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteReason, setBulkDeleteReason] = useState("");
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const [bulkDeactivateReason, setBulkDeactivateReason] = useState("");
+  const [bulkDeactivating, setBulkDeactivating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -210,6 +221,7 @@ export default function Beneficiaries() {
   const clearSelection = () => {
     setSelectedIds(new Set());
     setSelectedNames({});
+    setSelectedRows({});
   };
 
   // Memuat SATU halaman hasil dari server (page 0-based di sini, 1-based di
@@ -219,6 +231,7 @@ export default function Beneficiaries() {
     filter: ListFilter,
     page = 0,
     clearSelectionFlag = false,
+    size = pageSize,
   ) => {
     const requestId = ++listRequestId.current;
     setListLoading(true);
@@ -226,7 +239,7 @@ export default function Beneficiaries() {
       const result = await api.beneficiariesPage({
         ...filter,
         page: page + 1,
-        limit: PAGE_SIZE,
+        limit: size,
       });
       if (listRequestId.current !== requestId) return;
       // Bila halaman yang diminta sudah kosong (mis. setelah hapus massal),
@@ -238,13 +251,13 @@ export default function Beneficiaries() {
       ) {
         const lastPage = Math.max(
           0,
-          Math.ceil((result.total ?? 0) / PAGE_SIZE) - 1,
+          Math.ceil((result.total ?? 0) / size) - 1,
         );
         if (lastPage !== page) {
           const retry = await api.beneficiariesPage({
             ...filter,
             page: lastPage + 1,
-            limit: PAGE_SIZE,
+            limit: size,
           });
           if (listRequestId.current !== requestId) return;
           setRows(retry.data);
@@ -268,6 +281,12 @@ export default function Beneficiaries() {
 
   const handlePageChange = (nextPageIndex: number) => {
     void loadList(listFilter, nextPageIndex);
+  };
+
+  // Ganti jumlah baris per halaman lalu kembali ke halaman 1.
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    void loadList(listFilter, 0, false, size);
   };
 
   const load = async () => {
@@ -350,6 +369,16 @@ export default function Beneficiaries() {
       }
       return next;
     });
+    setSelectedRows((prev) => {
+      const next = { ...prev };
+      if (checked) {
+        const row = rows.find((item) => item.id === id);
+        if (row) next[id] = row;
+      } else {
+        delete next[id];
+      }
+      return next;
+    });
   };
 
   const togglePageSelection = (ids: number[], checked: boolean) => {
@@ -365,6 +394,18 @@ export default function Beneficiaries() {
         for (const id of ids) {
           const row = rows.find((item) => item.id === id);
           if (row) next[id] = row.nama;
+        }
+      } else {
+        for (const id of ids) delete next[id];
+      }
+      return next;
+    });
+    setSelectedRows((prev) => {
+      const next = { ...prev };
+      if (checked) {
+        for (const id of ids) {
+          const row = rows.find((item) => item.id === id);
+          if (row) next[id] = row;
         }
       } else {
         for (const id of ids) delete next[id];
@@ -406,6 +447,76 @@ export default function Beneficiaries() {
     if (success > 0) setNotice(t("bulkDelete.deleted", { count: success }));
     if (failed > 0)
       setError(t("bulkDelete.partialFailed", { failed, total: ids.length }));
+    await loadList(listFilter, pageIndex);
+  };
+
+  // Penerima terpilih yang masih aktif — hanya mereka yang akan
+  // dinonaktifkan; yang sudah non aktif dilewati.
+  const deactivateTargets = Array.from(selectedIds)
+    .map((id) => selectedRows[id])
+    .filter((row): row is Beneficiary => Boolean(row) && row.status === "aktif")
+    .sort((a, b) => a.id - b.id);
+
+  const openBulkDeactivate = () => {
+    if (deactivateTargets.length === 0) {
+      setError(t("bulkDeactivate.noneActive"));
+      return;
+    }
+    setBulkDeactivateReason("");
+    setNotice(null);
+    setError(null);
+    setBulkDeactivateOpen(true);
+  };
+
+  // Nonaktifkan massal: status jadi non_aktif, data tetap tersimpan dan bisa
+  // diaktifkan kembali. Badan PUT harus lengkap (server menimpa kolom yang
+  // tidak dikirim), polanya sama seperti toggle per baris di detail lembaga.
+  const confirmBulkDeactivate = async () => {
+    if (deactivateTargets.length === 0) return;
+    if (!bulkDeactivateReason.trim()) {
+      setError(t("bulkDeactivate.reasonRequired"));
+      return;
+    }
+    setBulkDeactivating(true);
+    setError(null);
+    const reason = bulkDeactivateReason.trim();
+    let success = 0;
+    let failed = 0;
+    for (const row of deactivateTargets) {
+      try {
+        await api.updateBeneficiary(row.id, {
+          institution_id: row.institution_id,
+          nama: row.nama,
+          nik: row.nik,
+          nisn: row.nisn,
+          jenis_kelamin: row.jenis_kelamin,
+          kategori: row.kategori,
+          kelas: row.kelas,
+          jurusan: row.jurusan,
+          status: "non_aktif",
+          bulan: row.bulan,
+          tahun: row.tahun,
+          keterangan: row.keterangan,
+          alasan: reason,
+        });
+        success += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkDeactivating(false);
+    setBulkDeactivateOpen(false);
+    setBulkDeactivateReason("");
+    clearSelection();
+    if (success > 0)
+      setNotice(t("bulkDeactivate.deactivated", { count: success }));
+    if (failed > 0)
+      setError(
+        t("bulkDeactivate.partialFailed", {
+          failed,
+          total: deactivateTargets.length,
+        }),
+      );
     await loadList(listFilter, pageIndex);
   };
 
@@ -749,7 +860,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
       header: () => t("table.no"),
       cell: (info) => (
         <span className="tabular-nums">
-          {pageIndex * PAGE_SIZE + info.row.getDisplayIndex() + 1}
+          {pageIndex * pageSize + info.row.getDisplayIndex() + 1}
         </span>
       ),
     }),
@@ -1027,16 +1138,46 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               </span>
             )}
             {selectedIds.size > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                className="bg-red-600 text-white hover:bg-red-700"
-                onClick={openBulkDelete}
-              >
-                {t("bulkDelete.button", { count: selectedIds.size })}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-amber-600 text-white hover:bg-amber-700"
+                  onClick={openBulkDeactivate}
+                >
+                  {t("bulkDeactivate.button", { count: selectedIds.size })}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  onClick={openBulkDelete}
+                >
+                  {t("bulkDelete.button", { count: selectedIds.size })}
+                </Button>
+              </>
             )}
-            <span className="ms-auto text-sm text-gray-500 dark:text-gray-400">
+            <label
+              htmlFor="beneficiaries-page-size"
+              className="ms-auto flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"
+            >
+              {t("table.pageSize")}
+              <select
+                id="beneficiaries-page-size"
+                className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                value={pageSize}
+                onChange={(event) =>
+                  handlePageSizeChange(Number(event.target.value))
+                }
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-sm text-gray-500 dark:text-gray-400">
               {t("filters.total", { total })}
             </span>
           </div>
@@ -1057,10 +1198,10 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
           title="Daftar Penerima"
           description="Klik header kolom untuk mengurutkan data."
           hideSearch
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
           serverPagination={{
             pageIndex,
-            pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+            pageCount: Math.max(1, Math.ceil(total / pageSize)),
             total,
             onPageChange: handlePageChange,
           }}
@@ -1408,6 +1549,64 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               value={bulkDeleteReason}
               onChange={(event) => setBulkDeleteReason(event.target.value)}
               placeholder={t("bulkDelete.reasonPlaceholder")}
+            />
+          </FormField>
+        </div>
+      </FormModal>
+
+      <FormModal
+        open={bulkDeactivateOpen}
+        onClose={() => setBulkDeactivateOpen(false)}
+        title={t("bulkDeactivate.title")}
+        description={t("bulkDeactivate.description", {
+          count: deactivateTargets.length,
+        })}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkDeactivateOpen(false)}
+            >
+              {t("bulkDeactivate.cancel")}
+            </Button>
+            <Button
+              type="button"
+              className="bg-amber-600 text-white hover:bg-amber-700"
+              onClick={() => void confirmBulkDeactivate()}
+              disabled={bulkDeactivating || !bulkDeactivateReason.trim()}
+            >
+              {bulkDeactivating
+                ? t("bulkDeactivate.deactivating")
+                : t("bulkDeactivate.deactivate")}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-white/3">
+            <p className="text-xs font-bold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+              {t("bulkDeactivate.selectedTitle")}
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 ps-5 font-medium text-gray-800 dark:text-white/90">
+              {deactivateTargets.slice(0, 5).map((row) => (
+                <li key={row.id}>{row.nama}</li>
+              ))}
+            </ul>
+            {deactivateTargets.length > 5 && (
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {t("bulkDeactivate.andMore", {
+                  count: deactivateTargets.length - 5,
+                })}
+              </p>
+            )}
+          </div>
+          <FormField label={t("bulkDeactivate.reason")}>
+            <Textarea
+              required
+              value={bulkDeactivateReason}
+              onChange={(event) => setBulkDeactivateReason(event.target.value)}
+              placeholder={t("bulkDeactivate.reasonPlaceholder")}
             />
           </FormField>
         </div>

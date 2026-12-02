@@ -158,7 +158,8 @@
       "minAgo": "{count} min ago",
       "hrAgo": "{count} hr ago",
       "viewAll": "View All Notifications"
-    }
+    },
+    "identityName": "SPPG Samarang"
   },
   "userDropdown": {
     "editProfile": "Edit profile",
@@ -1166,6 +1167,24 @@
         "confirmButton": "Hapus",
         "deleting": "Menghapus...",
         "cancel": "Batal"
+      },
+      "bulkDeactivate": {
+        "button": "Nonaktifkan yang dipilih ({count})",
+        "title": "Nonaktifkan Penerima yang Dipilih",
+        "description": "{count} penerima akan diubah statusnya menjadi Non aktif. Data tetap tersimpan dan bisa diaktifkan kembali.",
+        "selectedTitle": "Penerima yang akan dinonaktifkan",
+        "andMore": "dan {count} penerima lainnya",
+        "reason": "Alasan Penonaktifan (wajib)",
+        "reasonPlaceholder": "Jelaskan alasan penonaktifan...",
+        "reasonRequired": "Alasan penonaktifan wajib diisi.",
+        "deactivate": "Nonaktifkan",
+        "cancel": "Batal",
+        "deactivating": "Menonaktifkan...",
+        "deactivated": "{count} penerima dinonaktifkan.",
+        "partialFailed": "Gagal menonaktifkan {failed} dari {total} penerima yang dipilih.",
+        "noneActive": "Penerima yang dipilih sudah non aktif semua.",
+        "selectAll": "Pilih semua",
+        "selectRow": "Pilih {nama}"
       }
     }
   },
@@ -1196,7 +1215,8 @@
     "table": {
       "no": "No",
       "selectAll": "Pilih semua baris di halaman ini",
-      "selectRow": "Pilih {nama}"
+      "selectRow": "Pilih {nama}",
+      "pageSize": "Baris per halaman"
     },
     "bulkDelete": {
       "button": "Hapus yang dipilih ({count})",
@@ -1212,6 +1232,22 @@
       "deleting": "Menghapus...",
       "deleted": "{count} penerima dihapus.",
       "partialFailed": "Gagal menghapus {failed} dari {total} penerima yang dipilih."
+    },
+    "bulkDeactivate": {
+      "button": "Nonaktifkan yang dipilih ({count})",
+      "title": "Nonaktifkan Penerima yang Dipilih",
+      "description": "{count} penerima akan diubah statusnya menjadi Non aktif. Data tetap tersimpan dan bisa diaktifkan kembali.",
+      "selectedTitle": "Penerima yang akan dinonaktifkan",
+      "andMore": "dan {count} penerima lainnya",
+      "reason": "Alasan Penonaktifan (wajib)",
+      "reasonPlaceholder": "Jelaskan alasan penonaktifan...",
+      "reasonRequired": "Alasan penonaktifan wajib diisi.",
+      "deactivate": "Nonaktifkan",
+      "cancel": "Batal",
+      "deactivating": "Menonaktifkan...",
+      "deactivated": "{count} penerima dinonaktifkan.",
+      "partialFailed": "Gagal menonaktifkan {failed} dari {total} penerima yang dipilih.",
+      "noneActive": "Penerima yang dipilih sudah non aktif semua."
     }
   }
 }

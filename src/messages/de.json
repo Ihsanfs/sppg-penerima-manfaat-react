@@ -142,7 +142,8 @@
       "minAgo": "vor {count} Min.",
       "hrAgo": "vor {count} Std.",
       "viewAll": "Alle Benachrichtigungen anzeigen"
-    }
+    },
+    "identityName": "SPPG Samarang"
   },
   "userDropdown": {
     "editProfile": "Profil bearbeiten",
@@ -1150,6 +1151,24 @@
         "confirmButton": "Löschen",
         "deleting": "Wird gelöscht...",
         "cancel": "Abbrechen"
+      },
+      "bulkDeactivate": {
+        "button": "Ausgewählte deaktivieren ({count})",
+        "title": "Ausgewählte Empfänger deaktivieren",
+        "description": "Der Status von {count} Empfängern wird auf Inaktiv gesetzt. Die Daten bleiben gespeichert und können wieder aktiviert werden.",
+        "selectedTitle": "Empfänger, die deaktiviert werden",
+        "andMore": "und {count} weitere Empfänger",
+        "reason": "Deaktivierungsgrund (erforderlich)",
+        "reasonPlaceholder": "Grund der Deaktivierung erläutern...",
+        "reasonRequired": "Der Deaktivierungsgrund ist erforderlich.",
+        "deactivate": "Deaktivieren",
+        "cancel": "Abbrechen",
+        "deactivating": "Wird deaktiviert...",
+        "deactivated": "{count} Empfänger deaktiviert.",
+        "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht deaktiviert werden.",
+        "noneActive": "Die ausgewählten Empfänger sind bereits alle inaktiv.",
+        "selectAll": "Alle auswählen",
+        "selectRow": "{nama} auswählen"
       }
     }
   },
@@ -1180,7 +1199,8 @@
     "table": {
       "no": "Nr.",
       "selectAll": "Alle Zeilen dieser Seite auswählen",
-      "selectRow": "{nama} auswählen"
+      "selectRow": "{nama} auswählen",
+      "pageSize": "Zeilen pro Seite"
     },
     "bulkDelete": {
       "button": "Ausgewählte löschen ({count})",
@@ -1196,6 +1216,22 @@
       "deleting": "Wird gelöscht...",
       "deleted": "{count} Empfänger gelöscht.",
       "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht gelöscht werden."
+    },
+    "bulkDeactivate": {
+      "button": "Ausgewählte deaktivieren ({count})",
+      "title": "Ausgewählte Empfänger deaktivieren",
+      "description": "Der Status von {count} Empfängern wird auf Inaktiv gesetzt. Die Daten bleiben gespeichert und können wieder aktiviert werden.",
+      "selectedTitle": "Empfänger, die deaktiviert werden",
+      "andMore": "und {count} weitere Empfänger",
+      "reason": "Deaktivierungsgrund (erforderlich)",
+      "reasonPlaceholder": "Grund der Deaktivierung erläutern...",
+      "reasonRequired": "Der Deaktivierungsgrund ist erforderlich.",
+      "deactivate": "Deaktivieren",
+      "cancel": "Abbrechen",
+      "deactivating": "Wird deaktiviert...",
+      "deactivated": "{count} Empfänger deaktiviert.",
+      "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht deaktiviert werden.",
+      "noneActive": "Die ausgewählten Empfänger sind bereits alle inaktiv."
     }
   }
 }

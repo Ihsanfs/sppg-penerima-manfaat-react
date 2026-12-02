@@ -142,7 +142,8 @@
       "minAgo": "منذ {count} دقيقة",
       "hrAgo": "منذ {count} ساعة",
       "viewAll": "عرض جميع الإشعارات"
-    }
+    },
+    "identityName": "SPPG Samarang"
   },
   "userDropdown": {
     "editProfile": "تعديل الملف الشخصي",
@@ -1150,6 +1151,24 @@
         "confirmButton": "حذف",
         "deleting": "جارٍ الحذف...",
         "cancel": "إلغاء"
+      },
+      "bulkDeactivate": {
+        "button": "تعطيل المحدد ({count})",
+        "title": "تعطيل المستفيدين المحددين",
+        "description": "سيتم تغيير حالة {count} مستفيدين إلى غير نشط. تبقى البيانات محفوظة ويمكن إعادة تفعيلها.",
+        "selectedTitle": "المستفيدون الذين سيتم تعطيلهم",
+        "andMore": "و {count} مستفيدين آخرين",
+        "reason": "سبب التعطيل (مطلوب)",
+        "reasonPlaceholder": "اشرح سبب التعطيل...",
+        "reasonRequired": "سبب التعطيل مطلوب.",
+        "deactivate": "تعطيل",
+        "cancel": "إلغاء",
+        "deactivating": "جارٍ التعطيل...",
+        "deactivated": "تم تعطيل {count} مستفيدين.",
+        "partialFailed": "تعذّر تعطيل {failed} من أصل {total} مستفيدين محددين.",
+        "noneActive": "المستفيدون المحددون غير نشطين جميعًا.",
+        "selectAll": "تحديد الكل",
+        "selectRow": "تحديد {nama}"
       }
     }
   },
@@ -1180,7 +1199,8 @@
     "table": {
       "no": "الرقم",
       "selectAll": "تحديد كل الصفوف في هذه الصفحة",
-      "selectRow": "تحديد {nama}"
+      "selectRow": "تحديد {nama}",
+      "pageSize": "الصفوف في كل صفحة"
     },
     "bulkDelete": {
       "button": "حذف المحدد ({count})",
@@ -1196,6 +1216,22 @@
       "deleting": "جارٍ الحذف...",
       "deleted": "تم حذف {count} مستفيدين.",
       "partialFailed": "تعذّر حذف {failed} من أصل {total} مستفيدين محددين."
+    },
+    "bulkDeactivate": {
+      "button": "تعطيل المحدد ({count})",
+      "title": "تعطيل المستفيدين المحددين",
+      "description": "سيتم تغيير حالة {count} مستفيدين إلى غير نشط. تبقى البيانات محفوظة ويمكن إعادة تفعيلها.",
+      "selectedTitle": "المستفيدون الذين سيتم تعطيلهم",
+      "andMore": "و {count} مستفيدين آخرين",
+      "reason": "سبب التعطيل (مطلوب)",
+      "reasonPlaceholder": "اشرح سبب التعطيل...",
+      "reasonRequired": "سبب التعطيل مطلوب.",
+      "deactivate": "تعطيل",
+      "cancel": "إلغاء",
+      "deactivating": "جارٍ التعطيل...",
+      "deactivated": "تم تعطيل {count} مستفيدين.",
+      "partialFailed": "تعذّر تعطيل {failed} من أصل {total} مستفيدين محددين.",
+      "noneActive": "المستفيدون المحددون غير نشطين جميعًا."
     }
   }
 }
