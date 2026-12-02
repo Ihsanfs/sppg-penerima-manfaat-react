@@ -1089,6 +1089,7 @@
       "groupCount": "{count} Leistungsempfänger",
       "loadMore": "Mehr laden",
       "close": "Schließen",
+      "clearSearch": "Suche löschen",
       "edit": "Daten bearbeiten",
       "empty": "Für diese Einrichtung gibt es noch keine Leistungsempfänger.",
       "searchPlaceholder": "Name des Empfängers suchen...",

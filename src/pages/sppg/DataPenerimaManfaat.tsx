@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/input-group";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslations } from "@/i18n";
-import { SearchIcon } from "@/icons";
+import { SearchIcon, XIcon } from "@/icons";
 import type {
   Beneficiary,
   DailyReportDetailKey,
@@ -1411,7 +1411,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
           if (!open) closeDetail();
         }}
       >
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{detailRow?.nama}</DialogTitle>
             <DialogDescription>
@@ -1471,12 +1471,24 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     <SearchIcon className="size-5 text-gray-400" />
                   </InputGroupAddon>
                   <InputGroupInput
-                    type="search"
+                    type="text"
                     value={detailSearch}
                     placeholder={t("detail.searchPlaceholder")}
                     aria-label={t("detail.searchPlaceholder")}
                     onChange={(event) => setDetailSearch(event.target.value)}
                   />
+                  {detailSearch !== "" && (
+                    <InputGroupAddon align="inline-end">
+                      <button
+                        type="button"
+                        aria-label={t("detail.clearSearch")}
+                        onClick={() => setDetailSearch("")}
+                        className="rounded-full p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white"
+                      >
+                        <XIcon className="size-4" />
+                      </button>
+                    </InputGroupAddon>
+                  )}
                 </InputGroup>
                 <div className="mt-3 flex items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold text-gray-800 dark:text-white/90">
@@ -1653,7 +1665,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
           if (!open) setEditBeneficiary(null);
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t("detail.editBeneficiary.title")}</DialogTitle>
             <DialogDescription>

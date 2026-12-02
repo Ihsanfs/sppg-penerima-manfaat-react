@@ -1089,6 +1089,7 @@
       "groupCount": "{count} beneficiarios",
       "loadMore": "Cargar más",
       "close": "Cerrar",
+      "clearSearch": "Limpiar búsqueda",
       "edit": "Editar datos",
       "empty": "Aún no hay beneficiarios para esta institución.",
       "searchPlaceholder": "Buscar nombre del beneficiario...",
