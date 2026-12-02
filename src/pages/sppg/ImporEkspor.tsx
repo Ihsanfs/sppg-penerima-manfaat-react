@@ -145,6 +145,22 @@ function ImportCard({
           ? await api.importBeneficiaries(body)
           : await api.importInstitutions(body);
       setResult(data);
+      // Impor penerima baru mengubah data LIVE: arsip hari ini dan
+      // sesudahnya ikut berubah (lembaga yang mendapat baris baru
+      // dihitung ulang dari data aktif). Arsip sebelum hari ini tidak
+      // disentuh.
+      if (kind === "beneficiaries" && (data.institutions?.length ?? 0) > 0) {
+        try {
+          await api.refreshLiveArchives(data.institutions ?? []);
+        } catch (err) {
+          setError(
+            toErrorMessage(
+              err,
+              "Impor berhasil, tetapi arsip hari ini gagal diperbarui.",
+            ),
+          );
+        }
+      }
       onImported();
     } catch (err) {
       setFailedExport(null);

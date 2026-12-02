@@ -12,6 +12,7 @@ import {
   PieChartIcon,
   TableIcon,
   TaskIcon,
+  TrashBinIcon,
   UserCircleIcon,
   UsersIcon,
 } from "@/icons";
@@ -50,6 +51,11 @@ export const dataMasterItems: NavItem[] = [
     icon: <UserCircleIcon className="size-6" />,
     key: "beneficiaries",
     path: "/admin/beneficiaries",
+  },
+  {
+    icon: <TrashBinIcon className="size-6" />,
+    key: "trash",
+    path: "/admin/trash",
   },
   {
     icon: <ArrowLeftRightIcon className="size-6" />,

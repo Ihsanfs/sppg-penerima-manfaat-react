@@ -145,7 +145,8 @@
       "variants02": "Variants 02",
       "variants03": "Variants 03",
       "variants04": "Variants 04",
-      "variants05": "Variants 05"
+      "variants05": "Variants 05",
+      "trash": "Sampah"
     }
   },
   "header": {
@@ -1137,9 +1138,9 @@
         "edit": "Ubah",
         "deactivate": "Nonaktifkan",
         "activate": "Aktifkan",
-        "delete": "Hapus",
+        "delete": "Pindahkan ke Sampah",
         "updated": "Data penerima {nama} diperbarui.",
-        "deleted": "Penerima {nama} dihapus.",
+        "deleted": "Penerima {nama} dipindahkan ke Sampah.",
         "toggleReason": "Status diubah dari detail lembaga."
       },
       "editBeneficiary": {
@@ -1160,14 +1161,14 @@
         "errorKelas": "Kelas harus berupa angka 1–12."
       },
       "deleteBeneficiary": {
-        "title": "Hapus Penerima",
-        "confirm": "Yakin hapus penerima {nama}?",
-        "warning": "Tindakan ini tidak bisa dibatalkan. Penghapusan akan dicatat pada Riwayat Perubahan.",
-        "reason": "Alasan Penghapusan (wajib)",
-        "reasonPlaceholder": "Jelaskan alasan penghapusan data...",
-        "errorReason": "Alasan penghapusan wajib diisi.",
-        "confirmButton": "Hapus",
-        "deleting": "Menghapus...",
+        "title": "Pindahkan ke Sampah",
+        "confirm": "Yakin pindahkan penerima {nama} ke Sampah?",
+        "warning": "Data tidak dihapus permanen dan bisa dikembalikan dari halaman Sampah. Tindakan ini dicatat pada Riwayat Perubahan.",
+        "reason": "Alasan (wajib)",
+        "reasonPlaceholder": "Jelaskan alasan memindahkan data ke Sampah...",
+        "errorReason": "Alasan wajib diisi.",
+        "confirmButton": "Pindahkan ke Sampah",
+        "deleting": "Memindahkan...",
         "cancel": "Batal"
       },
       "bulkDeactivate": {
@@ -1236,19 +1237,19 @@
       "pageSize": "Baris per halaman"
     },
     "bulkDelete": {
-      "button": "Hapus yang dipilih ({count})",
-      "title": "Hapus Penerima yang Dipilih",
-      "description": "{count} penerima akan dihapus. Tindakan ini tidak bisa dibatalkan dan akan dicatat pada Riwayat Perubahan.",
-      "selectedTitle": "Penerima yang akan dihapus",
+      "button": "Pindahkan ke Sampah ({count})",
+      "title": "Pindahkan Penerima yang Dipilih ke Sampah",
+      "description": "{count} penerima akan dipindahkan ke Sampah. Data tetap tersimpan, bisa dikembalikan dari halaman Sampah, dan akan dicatat pada Riwayat Perubahan.",
+      "selectedTitle": "Penerima yang akan dipindahkan ke Sampah",
       "andMore": "dan {count} penerima lainnya",
-      "reason": "Alasan Penghapusan (wajib)",
-      "reasonPlaceholder": "Jelaskan alasan penghapusan data...",
-      "reasonRequired": "Alasan penghapusan wajib diisi.",
-      "delete": "Hapus",
+      "reason": "Alasan (wajib)",
+      "reasonPlaceholder": "Jelaskan alasan memindahkan data ke Sampah...",
+      "reasonRequired": "Alasan wajib diisi.",
+      "delete": "Pindahkan ke Sampah",
       "cancel": "Batal",
-      "deleting": "Menghapus...",
-      "deleted": "{count} penerima dihapus.",
-      "partialFailed": "Gagal menghapus {failed} dari {total} penerima yang dipilih."
+      "deleting": "Memindahkan...",
+      "deleted": "{count} penerima dipindahkan ke Sampah.",
+      "partialFailed": "Gagal memindahkan {failed} dari {total} penerima yang dipilih ke Sampah."
     },
     "bulkDeactivate": {
       "button": "Nonaktifkan yang dipilih ({count})",
@@ -1272,5 +1273,52 @@
     "close": "Tutup",
     "retry": "Coba Lagi",
     "generic": "Terjadi kesalahan. Silakan coba lagi."
+  },
+  "trash": {
+    "title": "Sampah",
+    "description": "Penerima manfaat yang dipindahkan ke Sampah. Data tetap tersimpan dan bisa dipulihkan kapan pun.",
+    "info": "Data di Sampah tidak dihapus permanen dan tidak masuk hitungan, daftar, arsip, maupun ekspor. Pulihkan untuk mengembalikannya ke data aktif.",
+    "loadFailed": "Gagal memuat data Sampah.",
+    "propagateFailed": "Data berhasil dipulihkan, tetapi arsip hari ini gagal diperbarui.",
+    "loading": "Memuat data...",
+    "searchPlaceholder": "Cari nama, NIK, NISN, atau lembaga...",
+    "total": "{total} data di Sampah",
+    "backToBeneficiaries": "Kembali ke Daftar Penerima",
+    "table": {
+      "title": "Daftar Sampah",
+      "description": "Klik header kolom untuk mengurutkan data.",
+      "pageSize": "Baris per halaman",
+      "selectAll": "Pilih semua",
+      "selectRow": "Pilih {nama}",
+      "nama": "Nama",
+      "lembaga": "Lembaga",
+      "kategori": "Kategori",
+      "kelas": "Kelas",
+      "status": "Status",
+      "alasan": "Alasan",
+      "dihapusPada": "Dihapus Pada",
+      "dihapusOleh": "Dihapus Oleh",
+      "aksi": "Aksi",
+      "restore": "Pulihkan"
+    },
+    "bulkRestore": {
+      "button": "Pulihkan yang dipilih ({count})"
+    },
+    "restore": {
+      "title": "Pulihkan Penerima",
+      "description": "{count} penerima akan dikembalikan ke data aktif dengan status seperti sebelum dihapus.",
+      "selectedTitle": "Penerima yang akan dipulihkan",
+      "andMore": "dan {count} penerima lainnya",
+      "reason": "Alasan Pemulihan (opsional)",
+      "reasonPlaceholder": "Jelaskan alasan pemulihan (opsional)...",
+      "cancel": "Batal",
+      "confirm": "Pulihkan",
+      "restoring": "Memulihkan..."
+    },
+    "restoreBulk": {
+      "title": "Pulihkan Penerima yang Dipilih"
+    },
+    "restored": "{count} penerima dipulihkan.",
+    "partialFailed": "Gagal memulihkan {failed} dari {total} penerima yang dipilih."
   }
 }

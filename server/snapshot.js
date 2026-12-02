@@ -165,7 +165,7 @@ export async function buildSnapshot() {
     SELECT b.institution_id, b.kategori, b.kelas, COUNT(*)::int AS jumlah
     FROM beneficiaries b
     JOIN institutions i ON i.id = b.institution_id
-    WHERE i.is_active = true AND b.status = 'aktif'
+    WHERE i.is_active = true AND b.status = 'aktif' AND b.deleted_at IS NULL
     GROUP BY b.institution_id, b.kategori, b.kelas
   `);
 
@@ -243,7 +243,7 @@ export async function computeInstitutionDetailFromLive(institutionId) {
   const raw = await many(
     `SELECT b.kategori, b.kelas, COUNT(*)::int AS jumlah
      FROM beneficiaries b
-     WHERE b.institution_id = $1 AND b.status = 'aktif'
+     WHERE b.institution_id = $1 AND b.status = 'aktif' AND b.deleted_at IS NULL
      GROUP BY b.kategori, b.kelas`,
     [institutionId],
   );
@@ -264,7 +264,7 @@ export async function computeInstitutionDetailFromLive(institutionId) {
 export async function genderCounts() {
   const rows = await many(`
     SELECT jenis_kelamin, COUNT(*)::int AS jumlah
-    FROM beneficiaries WHERE status = 'aktif' GROUP BY jenis_kelamin
+    FROM beneficiaries WHERE status = 'aktif' AND deleted_at IS NULL GROUP BY jenis_kelamin
   `);
   const result = { L: 0, P: 0 };
   for (const r of rows) result[r.jenis_kelamin] = Number(r.jumlah);

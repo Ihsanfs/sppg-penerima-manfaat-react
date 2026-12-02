@@ -285,8 +285,8 @@ app.get('/api/dashboard', auth, asyncRoute(async (_req, res) => {
     buildSnapshot(),
     genderCounts(),
     one(`SELECT
-           (SELECT COUNT(*)::int FROM beneficiaries WHERE status='aktif') AS aktif,
-           (SELECT COUNT(*)::int FROM beneficiaries WHERE status!='aktif') AS nonaktif,
+           (SELECT COUNT(*)::int FROM beneficiaries WHERE status='aktif' AND deleted_at IS NULL) AS aktif,
+           (SELECT COUNT(*)::int FROM beneficiaries WHERE status!='aktif' AND deleted_at IS NULL) AS nonaktif,
            (SELECT COUNT(*)::int FROM institutions WHERE is_active=true) AS lembaga,
            (SELECT COUNT(*)::int FROM categories WHERE is_active=true) AS kategori,
            (SELECT COUNT(*)::int FROM daily_reports) AS laporan,
@@ -369,7 +369,9 @@ app.get('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
       : String(req.query.kelas_in || '').trim();
   const { page, limit, offset } = buildPagination(req);
 
-  const clauses = [];
+  // Daftar biasa TIDAK PERNAH menampilkan baris Sampah: yang dihapus
+  // (deleted_at terisi) hanya terlihat di GET /api/beneficiaries/trash.
+  const clauses = ['b.deleted_at IS NULL'];
   const params = [];
   if (q) {
     params.push(`%${q}%`);
@@ -506,7 +508,8 @@ app.post('/api/beneficiaries', auth, asyncRoute(async (req, res) => {
 
 app.put('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
-  const before = await one('SELECT * FROM beneficiaries WHERE id = $1', [id]);
+  // Baris Sampah tidak bisa diubah langsung — pulihkan dulu dari Sampah.
+  const before = await one('SELECT * FROM beneficiaries WHERE id = $1 AND deleted_at IS NULL', [id]);
   if (!before) return res.status(404).json({ message: 'Penerima tidak ditemukan.' });
 
   const b = normalizeBeneficiary(req.body);
@@ -532,18 +535,83 @@ app.put('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
   res.json(row);
 }));
 
+/* Hapus penerima = PINDAH KE SAMPAH, bukan hapus permanen. Baris tetap
+   tersimpan (status aslinya dipertahankan) dan bisa dipulihkan lewat
+   POST /api/beneficiaries/:id/restore. Alasan wajib dicatat di riwayat. */
 app.delete('/api/beneficiaries/:id', auth, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
-  const before = await one('SELECT * FROM beneficiaries WHERE id = $1', [id]);
+  const alasan =
+    clean(req.query.alasan) ||
+    clean(req.body?.alasan) ||
+    'Dihapus dari aplikasi React';
+  const before = await one('SELECT * FROM beneficiaries WHERE id = $1 AND deleted_at IS NULL', [id]);
   if (!before) return res.status(404).json({ message: 'Penerima tidak ditemukan.' });
 
   await writeBeneficiaryHistory(
     'dihapus', before, await institutionName(before.institution_id), req.user?.id,
-    clean(req.query.alasan) || clean(req.body?.alasan) || 'Dihapus dari aplikasi React',
+    alasan,
     before,
   );
-  await query('DELETE FROM beneficiaries WHERE id = $1', [id]);
+  await query(
+    'UPDATE beneficiaries SET deleted_at = NOW(), deleted_reason = $2, deleted_by = $3, updated_at = NOW() WHERE id = $1',
+    [id, alasan, req.user?.id ?? null],
+  );
   res.json({ ok: true });
+}));
+
+/* Pulihkan penerima dari Sampah: status kembali seperti sebelum dihapus
+   (status tidak pernah diubah saat masuk Sampah). */
+app.post('/api/beneficiaries/:id/restore', auth, asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  const alasan = clean(req.body?.alasan) || 'Dipulihkan dari Sampah.';
+  const before = await one('SELECT * FROM beneficiaries WHERE id = $1 AND deleted_at IS NOT NULL', [id]);
+  if (!before) return res.status(404).json({ message: 'Penerima tidak ditemukan di Sampah.' });
+
+  const row = await one(
+    `UPDATE beneficiaries
+     SET deleted_at = NULL, deleted_reason = NULL, deleted_by = NULL, updated_at = NOW()
+     WHERE id = $1 RETURNING *`,
+    [id],
+  );
+  await writeBeneficiaryHistory(
+    'dipulihkan', row, await institutionName(row.institution_id), req.user?.id,
+    alasan,
+    { status: { dari: 'sampah', ke: row.status } },
+  );
+  res.json(row);
+}));
+
+/* Daftar isi Sampah: baris penerima yang dihapus beserta alasan, tanggal,
+   dan siapa yang menghapus. Dipakai halaman Sampah (/admin/trash). */
+app.get('/api/beneficiaries/trash', auth, asyncRoute(async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const { page, limit, offset } = buildPagination(req);
+  const clauses = ['b.deleted_at IS NOT NULL'];
+  const params = [];
+  if (q) {
+    params.push(`%${q}%`);
+    const i = params.length;
+    clauses.push(`(b.nama ILIKE $${i} OR COALESCE(b.nik,'') ILIKE $${i} OR COALESCE(b.nisn,'') ILIKE $${i} OR COALESCE(i.nama,'') ILIKE $${i})`);
+  }
+  const where = 'WHERE ' + clauses.join(' AND ');
+
+  const totalRow = await one(`SELECT COUNT(*)::int AS n FROM beneficiaries b LEFT JOIN institutions i ON i.id = b.institution_id ${where}`, params);
+  params.push(limit);
+  const limitIdx = params.length;
+  params.push(offset);
+  const offsetIdx = params.length;
+
+  const data = await many(
+    `SELECT b.*, i.nama AS institution_nama, i.tipe AS institution_tipe,
+       u.name AS deleted_by_name
+     FROM beneficiaries b LEFT JOIN institutions i ON i.id = b.institution_id
+     LEFT JOIN users u ON u.id = b.deleted_by
+     ${where}
+     ORDER BY b.deleted_at DESC LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+    params,
+  );
+
+  res.json({ data, total: totalRow?.n ?? 0, page, limit });
 }));
 
 /* ------------------------------------------------------------------ */
@@ -573,7 +641,7 @@ function normalizeInstitution(input) {
 
 const INST_SELECT = `
   SELECT i.*, c.nama AS category_nama,
-    (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.institution_id = i.id AND b.status = 'aktif') AS jumlah_penerima
+    (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.institution_id = i.id AND b.status = 'aktif' AND b.deleted_at IS NULL) AS jumlah_penerima
   FROM institutions i LEFT JOIN categories c ON c.id = i.category_id
 `;
 
@@ -618,6 +686,11 @@ app.put('/api/institutions/:id', auth, asyncRoute(async (req, res) => {
 
 app.delete('/api/institutions/:id', auth, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
+  // Sengaja menghitung SEMUA baris penerima, termasuk yang di Sampah:
+  // FK beneficiaries → institutions memakai ON DELETE CASCADE, jadi
+  // menghapus lembaga akan menghapus permanen penerima di bawahnya
+  // (termasuk yang di Sampah). Selama masih ada penerima apa pun,
+  // lembaga tidak boleh dihapus.
   const used = await one('SELECT COUNT(*)::int AS n FROM beneficiaries WHERE institution_id = $1', [id]);
   if (used?.n > 0) return res.status(400).json({ message: `Lembaga masih memiliki ${used.n} penerima. Pindahkan dulu.` });
   await query('DELETE FROM institutions WHERE id = $1', [id]);
@@ -645,7 +718,7 @@ function normalizeCategory(input) {
 
 const CAT_SELECT = `
   SELECT c.*,
-    (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.kategori = c.kode) AS usage_count,
+    (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.kategori = c.kode AND b.deleted_at IS NULL) AS usage_count,
     (SELECT COUNT(*)::int FROM institutions i WHERE i.category_id = c.id) AS institution_count
   FROM categories c
 `;
@@ -685,7 +758,7 @@ app.delete('/api/categories/:id', auth, asyncRoute(async (req, res) => {
   const id = Number(req.params.id);
   const used = await one(
     `SELECT
-       (SELECT COUNT(*)::int FROM beneficiaries WHERE kategori = (SELECT kode FROM categories WHERE id = $1)) AS beneficiary_count,
+       (SELECT COUNT(*)::int FROM beneficiaries WHERE kategori = (SELECT kode FROM categories WHERE id = $1) AND deleted_at IS NULL) AS beneficiary_count,
        (SELECT COUNT(*)::int FROM institutions WHERE category_id = $1) AS institution_count`,
     [id],
   );
@@ -980,17 +1053,146 @@ app.put(
 );
 
 /**
- * Hitung ulang rincian satu lembaga pada laporan tanggal tertentu dari
- * baris penerima AKTIF saat ini, lalu simpan ke snapshot arsip tanggal
- * itu (detail lembaga + agregat laporan + log audit).
- *
- * Dipakai setelah perubahan status/kategori/kelas dari dialog arsip —
- * mis. Nonaktifkan massal/per baris — supaya total arsip tanggal itu ikut
- * berubah. Perubahan dari halaman Daftar Penerima Manfaat (tanpa tanggal)
- * tidak memanggil endpoint ini, jadi tidak ada snapshot arsip yang
- * tersentuh dari sana. Hanya tanggal yang laporannya ada yang berubah;
- * tanggal lain tidak disentuh.
+ * Hitung ulang rincian SATU lembaga di DALAM satu laporan arsip dari
+ * baris penerima AKTIF saat ini (detail lembaga + agregat laporan + log
+ * audit). Mengembalikan null bila laporan itu tidak punya baris rincian
+ * untuk lembaga tersebut (mis. lembaga baru yang belum ada saat laporan
+ * dibuat). Satu-satunya tempat yang menulis ulang snapshot arsip dari
+ * data live — dipakai endpoint refresh dan propagasi di bawah.
  */
+async function refreshInstitutionInReport(reportRow, institutionId, userId) {
+  const tanggal =
+    reportRow.tanggal_str ??
+    (reportRow.tanggal instanceof Date
+      ? reportRow.tanggal.toISOString().slice(0, 10)
+      : String(reportRow.tanggal).slice(0, 10));
+  const before = await one(
+    `SELECT d.*, i.nama AS institution_nama, i.tipe AS institution_tipe, i.jenjang AS institution_jenjang
+     FROM daily_report_details d
+     LEFT JOIN institutions i ON i.id = d.institution_id
+     WHERE d.daily_report_id = $1 AND d.institution_id = $2`,
+    [reportRow.id, institutionId],
+  );
+  if (!before) return null;
+
+  const computed = await computeInstitutionDetailFromLive(institutionId);
+  if (!computed) return null;
+  const next = computed.detail;
+  const jenjang = computed.jenjang;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const detailCols = [...DETAIL_KEYS, 'total'];
+    const detailValues = [
+      ...detailCols.map((key) => Number(next[key] || 0)),
+      JSON.stringify(kategoriJsonFromDetail(next, jenjang)),
+    ];
+    const updated = await client.query(
+      `UPDATE daily_report_details
+       SET ${detailCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
+           kategori_json = $${detailCols.length + 1}, updated_at = NOW()
+       WHERE id = $${detailCols.length + 2} RETURNING *`,
+      [...detailValues, before.id],
+    );
+
+    const { totals, kategoriJson, total: totalBaru } =
+      await recomputeReportTotals(client, reportRow.id);
+    const totalSebelum = Number(reportRow.total || 0);
+
+    const reportCols = [...Object.keys(KATEGORI), 'total'];
+    const reportValues = [...Object.keys(KATEGORI).map((key) => totals[key]), totalBaru];
+    const saved = await client.query(
+      `UPDATE daily_reports
+       SET ${reportCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
+           kategori_json = $${reportCols.length + 1}, updated_at = NOW()
+       WHERE id = $${reportCols.length + 2} RETURNING *`,
+      [...reportValues, JSON.stringify(kategoriJson), reportRow.id],
+    );
+
+    await client.query(
+      `INSERT INTO audit_logs
+        (user_id, tanggal_data, aksi, sumber, total_sebelum, total_sesudah, selisih, catatan, created_at, updated_at)
+       VALUES ($1,$2,'update','manual',$3,$4,$5,$6,NOW(),NOW())`,
+      [
+        userId ?? null,
+        tanggal,
+        totalSebelum,
+        totalBaru,
+        totalBaru - totalSebelum,
+        `Hitung ulang rincian ${before.institution_nama ?? 'lembaga'} pada laporan ${tanggal} dari data penerima aktif.`,
+      ],
+    );
+
+    await client.query('COMMIT');
+    const d = updated.rows[0];
+    const rincian = {};
+    for (const key of DETAIL_KEYS) rincian[key] = Number(d[key] || 0);
+    rincian.total = Number(d.total || 0);
+    return {
+      report: saved.rows[0],
+      detail: d,
+      total: totalBaru,
+      institution: {
+        id: institutionId,
+        nama: before.institution_nama ?? '-',
+        tipe: before.institution_tipe ?? '-',
+        jenjang: before.institution_jenjang ?? null,
+        rincian,
+        total: rincian.total,
+      },
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * PROPAGASI LIVE → ARSIP — SEMANTIK TANGGAL BERLAKU (cutoff).
+ *
+ * Arsip tanggal D adalah catatan keadaan pada tanggal D. Perubahan data
+ * LIVE yang berlaku mulai tanggal X hanya mengubah arsip dengan tanggal
+ * >= X — arsip sebelum X TIDAK PERNAH disentuh, supaya riwayat tidak
+ * ditulis ulang. Contoh nyata: 190 Kelas 3 SMK dinonaktifkan lewat
+ * dialog arsip 24 Nov → arsip 24, 25, 26, 27 Nov ikut berubah
+ * (599→409), tetapi arsip 23 Nov tetap 2357 karena pada 23 Nov mereka
+ * masih aktif. Sebaliknya, bila SEMUA arsip mengikuti data live, arsip
+ * 23 Nov akan ikut jatuh ke 1773 begitu posyandu dinonaktifkan — itu
+ * salah, dan itu koreksi atas permintaan "data live berubah, arsip ikut
+ * berubah" yang bila dibaca harfiah akan merusak arsip tanggal lama.
+ *
+ * Tanggal berlaku (X): tanggal dialog arsip bila perubahan dilakukan
+ * dari dialog itu; hari ini bila dari halaman Daftar Penerima Manfaat,
+ * impor, atau jadwal layanan.
+ */
+async function refreshInstitutionFromDate(institutionId, fromTanggal, userId) {
+  const reports = await many(
+    `SELECT *, to_char(tanggal,'YYYY-MM-DD') AS tanggal_str
+     FROM daily_reports WHERE tanggal >= $1 ORDER BY tanggal`,
+    [fromTanggal],
+  );
+  const updated = [];
+  for (const reportRow of reports) {
+    const result = await refreshInstitutionInReport(reportRow, institutionId, userId);
+    if (result) {
+      updated.push({
+        tanggal: reportRow.tanggal_str,
+        total: result.total,
+      });
+    }
+  }
+  return updated;
+}
+
+/* Hitung ulang rincian satu lembaga pada laporan tanggal tertentu dari
+   baris penerima AKTIF saat ini — sekaligus ke semua laporan tersimpan
+   mulai tanggal itu (propagasi maju), supaya perubahan yang berlaku
+   tanggal tersebut tidak berhenti di satu tanggal saja. Dipakai setelah
+   perubahan dari dialog arsip (nonaktifkan/aktifkan/ubah/hapus). */
 app.post(
   '/api/daily-reports/:tanggal/institutions/:institution_id/refresh',
   auth,
@@ -1001,102 +1203,61 @@ app.post(
       return res.status(400).json({ message: 'Tanggal atau lembaga tidak valid.' });
     }
 
-    const reportRow = await one('SELECT * FROM daily_reports WHERE tanggal = $1', [tanggal]);
+    const reportRow = await one(
+      `SELECT *, to_char(tanggal,'YYYY-MM-DD') AS tanggal_str FROM daily_reports WHERE tanggal = $1`,
+      [tanggal],
+    );
     if (!reportRow) {
       return res.status(404).json({ message: 'Laporan tidak ditemukan.' });
     }
 
-    const before = await one(
-      `SELECT d.*, i.nama AS institution_nama, i.tipe AS institution_tipe, i.jenjang AS institution_jenjang
-       FROM daily_report_details d
-       LEFT JOIN institutions i ON i.id = d.institution_id
-       WHERE d.daily_report_id = $1 AND d.institution_id = $2`,
-      [reportRow.id, institutionId],
-    );
-    if (!before) {
+    const first = await refreshInstitutionInReport(reportRow, institutionId, req.user?.id);
+    if (!first) {
       return res
         .status(404)
         .json({ message: 'Rincian lembaga tidak ditemukan untuk laporan ini.' });
     }
-
-    const computed = await computeInstitutionDetailFromLive(institutionId);
-    if (!computed) {
-      return res.status(404).json({ message: 'Lembaga tidak ditemukan.' });
-    }
-    const next = computed.detail;
-    const jenjang = computed.jenjang;
-
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const detailCols = [...DETAIL_KEYS, 'total'];
-      const detailValues = [
-        ...detailCols.map((key) => Number(next[key] || 0)),
-        JSON.stringify(kategoriJsonFromDetail(next, jenjang)),
-      ];
-      const updated = await client.query(
-        `UPDATE daily_report_details
-         SET ${detailCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
-             kategori_json = $${detailCols.length + 1}, updated_at = NOW()
-         WHERE id = $${detailCols.length + 2} RETURNING *`,
-        [...detailValues, before.id],
-      );
-
-      const { totals, kategoriJson, total: totalBaru } =
-        await recomputeReportTotals(client, reportRow.id);
-      const totalSebelum = Number(reportRow.total || 0);
-
-      const reportCols = [...Object.keys(KATEGORI), 'total'];
-      const reportValues = [...Object.keys(KATEGORI).map((key) => totals[key]), totalBaru];
-      const saved = await client.query(
-        `UPDATE daily_reports
-         SET ${reportCols.map((c, i) => `${c} = $${i + 1}`).join(', ')},
-             kategori_json = $${reportCols.length + 1}, updated_at = NOW()
-         WHERE id = $${reportCols.length + 2} RETURNING *`,
-        [...reportValues, JSON.stringify(kategoriJson), reportRow.id],
-      );
-
-      await client.query(
-        `INSERT INTO audit_logs
-          (user_id, tanggal_data, aksi, sumber, total_sebelum, total_sesudah, selisih, catatan, created_at, updated_at)
-         VALUES ($1,$2,'update','manual',$3,$4,$5,$6,NOW(),NOW())`,
-        [
-          req.user?.id ?? null,
-          tanggal,
-          totalSebelum,
-          totalBaru,
-          totalBaru - totalSebelum,
-          `Hitung ulang rincian ${before.institution_nama ?? 'lembaga'} pada laporan ${tanggal} dari data penerima aktif.`,
-        ],
-      );
-
-      await client.query('COMMIT');
-      const d = updated.rows[0];
-      const rincian = {};
-      for (const key of DETAIL_KEYS) rincian[key] = Number(d[key] || 0);
-      rincian.total = Number(d.total || 0);
-      res.json({
-        report: saved.rows[0],
-        detail: d,
-        total: totalBaru,
-        institution: {
-          id: institutionId,
-          nama: before.institution_nama ?? '-',
-          tipe: before.institution_tipe ?? '-',
-          jenjang: before.institution_jenjang ?? null,
-          rincian,
-          total: rincian.total,
-        },
-      });
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    // Propagasi maju ke laporan-laporan sesudah tanggal ini (tanggal ini
+    // sendiri sudah diperbarui di atas, jadi mulai dari hari berikutnya).
+    const later = await refreshInstitutionFromDate(
+      institutionId,
+      addDaysStr(tanggal, 1),
+      req.user?.id,
+    );
+    res.json({
+      ...first,
+      updated: [{ tanggal, total: first.total }, ...later],
+    });
   }),
 );
+
+/* Propagasi perubahan LIVE (halaman Daftar Penerima Manfaat, impor) ke
+   arsip: hitung ulang rincian lembaga-lembaga yang berubah di semua
+   laporan tersimpan mulai tanggal berlaku (default hari ini). Arsip
+   sebelum tanggal itu tidak disentuh. */
+app.post('/api/daily-reports/refresh-live', auth, asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const fromTanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(body.tanggal || ''))
+    ? String(body.tanggal).slice(0, 10)
+    : todayString();
+  const ids = Array.isArray(body.institution_ids)
+    ? [...new Set(body.institution_ids.map(Number).filter(Number.isInteger))]
+    : [];
+  if (ids.length === 0) {
+    return res.status(422).json({ message: 'Tidak ada lembaga yang diperbarui.' });
+  }
+  if (ids.length > 100) {
+    return res.status(422).json({ message: 'Terlalu banyak lembaga sekaligus.' });
+  }
+  const updated = [];
+  for (const institutionId of ids) {
+    const rows = await refreshInstitutionFromDate(institutionId, fromTanggal, req.user?.id);
+    for (const row of rows) {
+      updated.push({ institution_id: institutionId, ...row });
+    }
+  }
+  res.json({ ok: true, fromTanggal, updated });
+}));
 
 /* ------------------------------------------------------------------ */
 /* DATA PENERIMA MANFAAT (snapshot harian / arsip)                      */
@@ -1259,7 +1420,9 @@ function scheduleReason(schedule) {
 async function applySchedule(schedule, userId) {
   const institutionNama = await institutionName(schedule.institution_id);
   const params = [schedule.institution_id];
-  let where = "institution_id = $1 AND status = 'aktif'";
+  // Baris Sampah tidak ikut dinonaktifkan libur: statusnya memang masih
+  // 'aktif' di baris, tetapi datanya sudah tidak berlaku.
+  let where = "institution_id = $1 AND status = 'aktif' AND deleted_at IS NULL";
 
   const kelasLibur = Array.isArray(schedule.kelas_libur) ? schedule.kelas_libur : [];
   if (schedule.tipe === 'libur_sebagian' && kelasLibur.length > 0) {
@@ -1291,6 +1454,12 @@ async function applySchedule(schedule, userId) {
     [schedule.id, JSON.stringify(affected.map((row) => row.id))],
   );
 
+  // Perubahan status berlaku hari ini: arsip hari ini dan sesudahnya ikut
+  // berubah, arsip sebelum hari ini tidak disentuh.
+  if (affected.length > 0) {
+    await refreshInstitutionFromDate(schedule.institution_id, todayString(), userId);
+  }
+
   return affected.length;
 }
 
@@ -1303,7 +1472,7 @@ async function restoreSchedule(schedule, userId) {
   let restored = 0;
   if (ids.length > 0) {
     const rows = await many(
-      "SELECT * FROM beneficiaries WHERE id = ANY($1::int[]) AND status = 'non_aktif'",
+      "SELECT * FROM beneficiaries WHERE id = ANY($1::int[]) AND status = 'non_aktif' AND deleted_at IS NULL",
       [ids],
     );
     for (const beneficiary of rows) {
@@ -1328,6 +1497,12 @@ async function restoreSchedule(schedule, userId) {
      WHERE id = $1`,
     [schedule.id],
   );
+
+  // Penerima kembali aktif hari ini: arsip hari ini dan sesudahnya ikut
+  // berubah, arsip sebelum hari ini tidak disentuh.
+  if (restored > 0) {
+    await refreshInstitutionFromDate(schedule.institution_id, todayString(), userId);
+  }
 
   return restored;
 }
@@ -1515,7 +1690,7 @@ app.get('/api/gis', auth, asyncRoute(async (_req, res) => {
     getCurrentProfile(),
     many(`
       SELECT i.id, i.nama, i.tipe, i.jenjang, i.alamat, i.latitude, i.longitude,
-        (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.institution_id = i.id AND b.status = 'aktif') AS jumlah
+        (SELECT COUNT(*)::int FROM beneficiaries b WHERE b.institution_id = i.id AND b.status = 'aktif' AND b.deleted_at IS NULL) AS jumlah
       FROM institutions i
       WHERE i.is_active = true
       ORDER BY i.tipe, i.nama
@@ -2084,6 +2259,7 @@ const BENEF_STATUS_ALIASES = {
   aktif: ['aktif', 'active', '1', 'ya', 'yes'],
   non_aktif: ['non_aktif', 'nonaktif', 'tidak_aktif', 'non_active', '0', 'tidak', 'no'],
   pindah: ['pindah', 'pindah_keluar', 'keluar', 'mutasi'],
+  lulus: ['lulus', 'lulus_sekolah', 'graduated'],
 };
 
 const BENEF_JK_ALIASES = {
@@ -2205,17 +2381,22 @@ function normalizeKelas(value, kategori) {
 }
 
 async function findExistingBeneficiary(institutionId, nama, kategori, kelas, nik, nisn) {
+  // Baris Sampah tidak menghalangi impor ulang orang yang sama: yang di
+  // Sampah tetap tersimpan di sana, baris baru dibuat terpisah. (NIK
+  // tetap unik di database, jadi impor dengan NIK yang sama dengan baris
+  // Sampah akan ditolak database sebagai duplikat — pulihkan dari Sampah
+  // bila yang dimaksud memang orang yang sama.)
   if (nik) {
-    const found = await one('SELECT id FROM beneficiaries WHERE nik = $1 LIMIT 1', [nik]);
+    const found = await one('SELECT id FROM beneficiaries WHERE nik = $1 AND deleted_at IS NULL LIMIT 1', [nik]);
     if (found) return found;
   }
   if (nisn) {
-    const found = await one('SELECT id FROM beneficiaries WHERE nisn = $1 LIMIT 1', [nisn]);
+    const found = await one('SELECT id FROM beneficiaries WHERE nisn = $1 AND deleted_at IS NULL LIMIT 1', [nisn]);
     if (found) return found;
   }
   const params = [institutionId, nama.toLowerCase(), kategori];
   let sql = `SELECT id FROM beneficiaries
-    WHERE institution_id = $1 AND lower(nama) = $2 AND kategori = $3`;
+    WHERE institution_id = $1 AND lower(nama) = $2 AND kategori = $3 AND deleted_at IS NULL`;
   if (kelas !== null) {
     params.push(kelas);
     sql += ` AND kelas = $${params.length}`;
@@ -2250,6 +2431,10 @@ app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
   const validKategori = new Set(categories.map((row) => row.kode));
 
   const result = { dibuat: 0, duplikat: 0, gagal: 0, total: objects.length, errors: [] };
+  // Lembaga yang mendapat baris baru — dipakai klien untuk propagasi
+  // arsip (refresh-live) supaya arsip hari ini dan sesudahnya ikut
+  // berubah setelah impor.
+  const affectedInstitutions = new Set();
 
   for (const row of objects) {
     try {
@@ -2305,6 +2490,7 @@ app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
         'dibuat', created, institution.nama, req.user?.id,
         `Impor penerima manfaat dari file "${filename}".`, created,
       );
+      affectedInstitutions.add(institution.id);
       result.dibuat += 1;
     } catch (err) {
       result.gagal += 1;
@@ -2314,7 +2500,7 @@ app.post('/api/import/beneficiaries', auth, asyncRoute(async (req, res) => {
     }
   }
 
-  res.json(result);
+  res.json({ ...result, institutions: [...affectedInstitutions] });
 }));
 
 app.post('/api/import/institutions', auth, asyncRoute(async (req, res) => {
@@ -2449,6 +2635,7 @@ app.get('/api/export/beneficiaries', auth, asyncRoute(async (_req, res) => {
     `SELECT b.*, i.nama AS institution_nama
      FROM beneficiaries b
      LEFT JOIN institutions i ON i.id = b.institution_id
+     WHERE b.deleted_at IS NULL
      ORDER BY i.tipe, i.urutan, b.kategori, b.kelas, b.nama`,
   );
   sendCsv(
@@ -2519,8 +2706,8 @@ app.get('/api/export/daily-reports', auth, asyncRoute(async (_req, res) => {
 app.get('/api/manual-book', auth, asyncRoute(async (_req, res) => {
   const [profile, penerima, aktif, lembaga, laporan, riwayat] = await Promise.all([
     getCurrentProfile(),
-    one('SELECT COUNT(*)::int AS n FROM beneficiaries'),
-    one("SELECT COUNT(*)::int AS n FROM beneficiaries WHERE status = 'aktif'"),
+    one('SELECT COUNT(*)::int AS n FROM beneficiaries WHERE deleted_at IS NULL'),
+    one("SELECT COUNT(*)::int AS n FROM beneficiaries WHERE status = 'aktif' AND deleted_at IS NULL"),
     one('SELECT COUNT(*)::int AS n FROM institutions'),
     one('SELECT COUNT(*)::int AS n FROM daily_reports'),
     one('SELECT COUNT(*)::int AS n FROM beneficiary_histories'),

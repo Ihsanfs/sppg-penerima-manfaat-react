@@ -129,7 +129,8 @@
       "variants02": "Varianten 02",
       "variants03": "Varianten 03",
       "variants04": "Varianten 04",
-      "variants05": "Varianten 05"
+      "variants05": "Varianten 05",
+      "trash": "Papierkorb"
     }
   },
   "header": {
@@ -1121,9 +1122,9 @@
         "edit": "Bearbeiten",
         "deactivate": "Deaktivieren",
         "activate": "Aktivieren",
-        "delete": "Löschen",
+        "delete": "In den Papierkorb verschieben",
         "updated": "Daten von {nama} aktualisiert.",
-        "deleted": "Leistungsempfänger {nama} gelöscht.",
+        "deleted": "Leistungsempfänger {nama} in den Papierkorb verschoben.",
         "toggleReason": "Status aus den Einrichtungsdetails geändert."
       },
       "editBeneficiary": {
@@ -1144,14 +1145,14 @@
         "errorKelas": "Die Klasse muss eine Zahl zwischen 1 und 12 sein."
       },
       "deleteBeneficiary": {
-        "title": "Empfänger löschen",
-        "confirm": "Leistungsempfänger {nama} wirklich löschen?",
-        "warning": "Diese Aktion kann nicht rückgängig gemacht werden. Die Löschung wird im Änderungsverlauf protokolliert.",
-        "reason": "Grund der Löschung (erforderlich)",
-        "reasonPlaceholder": "Grund der Löschung erläutern...",
-        "errorReason": "Grund der Löschung ist erforderlich.",
-        "confirmButton": "Löschen",
-        "deleting": "Wird gelöscht...",
+        "title": "In den Papierkorb verschieben",
+        "confirm": "Leistungsempfänger {nama} wirklich in den Papierkorb verschieben?",
+        "warning": "Die Daten werden nicht endgültig gelöscht und können von der Papierkorb-Seite wiederhergestellt werden. Diese Aktion wird im Änderungsverlauf protokolliert.",
+        "reason": "Grund (erforderlich)",
+        "reasonPlaceholder": "Grund des Verschiebens in den Papierkorb erläutern...",
+        "errorReason": "Der Grund ist erforderlich.",
+        "confirmButton": "In den Papierkorb verschieben",
+        "deleting": "Wird verschoben...",
         "cancel": "Abbrechen"
       },
       "bulkDeactivate": {
@@ -1220,19 +1221,19 @@
       "pageSize": "Zeilen pro Seite"
     },
     "bulkDelete": {
-      "button": "Ausgewählte löschen ({count})",
-      "title": "Ausgewählte Empfänger löschen",
-      "description": "{count} Empfänger werden gelöscht. Diese Aktion kann nicht rückgängig gemacht werden und wird im Änderungsverlauf protokolliert.",
-      "selectedTitle": "Empfänger, die gelöscht werden",
+      "button": "Ausgewählte in den Papierkorb verschieben ({count})",
+      "title": "Ausgewählte Empfänger in den Papierkorb verschieben",
+      "description": "{count} Empfänger werden in den Papierkorb verschoben. Die Daten bleiben gespeichert, können von der Papierkorb-Seite wiederhergestellt werden und werden im Änderungsverlauf protokolliert.",
+      "selectedTitle": "Empfänger, die in den Papierkorb verschoben werden",
       "andMore": "und {count} weitere Empfänger",
-      "reason": "Löschgrund (erforderlich)",
-      "reasonPlaceholder": "Grund der Löschung erläutern...",
-      "reasonRequired": "Der Löschgrund ist erforderlich.",
-      "delete": "Löschen",
+      "reason": "Grund (erforderlich)",
+      "reasonPlaceholder": "Grund des Verschiebens in den Papierkorb erläutern...",
+      "reasonRequired": "Der Grund ist erforderlich.",
+      "delete": "In den Papierkorb verschieben",
       "cancel": "Abbrechen",
-      "deleting": "Wird gelöscht...",
-      "deleted": "{count} Empfänger gelöscht.",
-      "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht gelöscht werden."
+      "deleting": "Wird verschoben...",
+      "deleted": "{count} Empfänger in den Papierkorb verschoben.",
+      "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht in den Papierkorb verschoben werden."
     },
     "bulkDeactivate": {
       "button": "Ausgewählte deaktivieren ({count})",
@@ -1256,5 +1257,52 @@
     "close": "Schließen",
     "retry": "Erneut versuchen",
     "generic": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+  },
+  "trash": {
+    "title": "Papierkorb",
+    "description": "In den Papierkorb verschobene Leistungsempfänger. Die Daten bleiben gespeichert und können jederzeit wiederhergestellt werden.",
+    "info": "Daten im Papierkorb werden nicht endgültig gelöscht und erscheinen nicht in Zählungen, Listen, Archiven oder Exporten. Stellen Sie sie wieder her, um sie in die aktiven Daten zurückzuführen.",
+    "loadFailed": "Papierkorb-Daten konnten nicht geladen werden.",
+    "propagateFailed": "Die Daten wurden wiederhergestellt, aber das heutige Archiv konnte nicht aktualisiert werden.",
+    "loading": "Daten werden geladen...",
+    "searchPlaceholder": "Nach Name, NIK, NISN oder Einrichtung suchen...",
+    "total": "{total} Einträge im Papierkorb",
+    "backToBeneficiaries": "Zurück zur Empfängerliste",
+    "table": {
+      "title": "Papierkorb-Liste",
+      "description": "Klicken Sie auf eine Spaltenüberschrift, um zu sortieren.",
+      "pageSize": "Zeilen pro Seite",
+      "selectAll": "Alle auswählen",
+      "selectRow": "{nama} auswählen",
+      "nama": "Name",
+      "lembaga": "Einrichtung",
+      "kategori": "Kategorie",
+      "kelas": "Klasse",
+      "status": "Status",
+      "alasan": "Grund",
+      "dihapusPada": "Gelöscht am",
+      "dihapusOleh": "Gelöscht von",
+      "aksi": "Aktion",
+      "restore": "Wiederherstellen"
+    },
+    "bulkRestore": {
+      "button": "Ausgewählte wiederherstellen ({count})"
+    },
+    "restore": {
+      "title": "Empfänger wiederherstellen",
+      "description": "{count} Empfänger werden mit ihrem vorherigen Status in die aktiven Daten zurückgeführt.",
+      "selectedTitle": "Empfänger, die wiederhergestellt werden",
+      "andMore": "und {count} weitere Empfänger",
+      "reason": "Grund der Wiederherstellung (optional)",
+      "reasonPlaceholder": "Grund der Wiederherstellung erläutern (optional)...",
+      "cancel": "Abbrechen",
+      "confirm": "Wiederherstellen",
+      "restoring": "Wird wiederhergestellt..."
+    },
+    "restoreBulk": {
+      "title": "Ausgewählte Empfänger wiederherstellen"
+    },
+    "restored": "{count} Empfänger wiederhergestellt.",
+    "partialFailed": "{failed} von {total} ausgewählten Empfängern konnten nicht wiederhergestellt werden."
   }
 }

@@ -560,11 +560,12 @@ export default function DataPenerimaManfaat() {
 
   /**
    * Setelah perubahan dari dialog detail lembaga (nonaktifkan, aktifkan,
-   * ubah, hapus): perbarui snapshot tanggal yang sedang tampil supaya
-   * total lembaga + total tanggal ikut berubah tanpa reload manual.
-   * - Arsip tersimpan: hitung ulang rincian lembaga itu di laporan tanggal
-   *   tersebut dari data aktif (POST refresh) — hanya tanggal itu yang
-   *   berubah, tanggal lain tidak tersentuh.
+   * ubah, pindah ke Sampah): perbarui snapshot tanggal yang sedang tampil
+   * supaya total lembaga + total tanggal ikut berubah tanpa reload manual.
+   * - Arsip tersimpan: hitung ulang rincian lembaga itu dari data aktif
+   *   (POST refresh) — tanggal ini DAN semua laporan tersimpan sesudahnya
+   *   ikut berubah (propagasi maju); arsip sebelum tanggal ini tidak
+   *   disentuh, supaya riwayat tidak ditulis ulang.
    * - Hari ini: tampilannya live, jadi muat ulang data dan samakan
    *   ringkasan dialog dengan baris lembaga yang baru.
    * - Carry-forward / tanpa laporan: tidak ada snapshot tanggal ini,

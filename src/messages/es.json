@@ -129,7 +129,8 @@
       "variants02": "Variantes 02",
       "variants03": "Variantes 03",
       "variants04": "Variantes 04",
-      "variants05": "Variantes 05"
+      "variants05": "Variantes 05",
+      "trash": "Papelera"
     }
   },
   "header": {
@@ -1121,9 +1122,9 @@
         "edit": "Editar",
         "deactivate": "Desactivar",
         "activate": "Activar",
-        "delete": "Eliminar",
+        "delete": "Mover a la Papelera",
         "updated": "Datos del beneficiario {nama} actualizados.",
-        "deleted": "Beneficiario {nama} eliminado.",
+        "deleted": "Beneficiario {nama} movido a la Papelera.",
         "toggleReason": "Estado cambiado desde el detalle de la institución."
       },
       "editBeneficiary": {
@@ -1144,14 +1145,14 @@
         "errorKelas": "La clase debe ser un número del 1 al 12."
       },
       "deleteBeneficiary": {
-        "title": "Eliminar beneficiario",
-        "confirm": "¿Seguro que desea eliminar al beneficiario {nama}?",
-        "warning": "Esta acción no se puede deshacer. La eliminación quedará registrada en el historial de cambios.",
-        "reason": "Motivo de la eliminación (obligatorio)",
-        "reasonPlaceholder": "Explique el motivo de la eliminación...",
-        "errorReason": "El motivo de la eliminación es obligatorio.",
-        "confirmButton": "Eliminar",
-        "deleting": "Eliminando...",
+        "title": "Mover a la Papelera",
+        "confirm": "¿Seguro que desea mover al beneficiario {nama} a la Papelera?",
+        "warning": "Los datos no se eliminan de forma permanente y se pueden restaurar desde la página Papelera. Esta acción quedará registrada en el historial de cambios.",
+        "reason": "Motivo (obligatorio)",
+        "reasonPlaceholder": "Explique el motivo del traslado a la Papelera...",
+        "errorReason": "El motivo es obligatorio.",
+        "confirmButton": "Mover a la Papelera",
+        "deleting": "Moviendo...",
         "cancel": "Cancelar"
       },
       "bulkDeactivate": {
@@ -1220,19 +1221,19 @@
       "pageSize": "Filas por página"
     },
     "bulkDelete": {
-      "button": "Eliminar seleccionados ({count})",
-      "title": "Eliminar beneficiarios seleccionados",
-      "description": "Se eliminarán {count} beneficiarios. Esta acción no se puede deshacer y quedará registrada en el historial de cambios.",
-      "selectedTitle": "Beneficiarios que se eliminarán",
+      "button": "Mover seleccionados a la Papelera ({count})",
+      "title": "Mover beneficiarios seleccionados a la Papelera",
+      "description": "Se moverán {count} beneficiarios a la Papelera. Los datos se conservan, se pueden restaurar desde la página Papelera y quedarán registrados en el historial de cambios.",
+      "selectedTitle": "Beneficiarios que se moverán a la Papelera",
       "andMore": "y {count} beneficiarios más",
-      "reason": "Motivo de la eliminación (obligatorio)",
-      "reasonPlaceholder": "Explique el motivo de la eliminación...",
-      "reasonRequired": "El motivo de la eliminación es obligatorio.",
-      "delete": "Eliminar",
+      "reason": "Motivo (obligatorio)",
+      "reasonPlaceholder": "Explique el motivo del traslado a la Papelera...",
+      "reasonRequired": "El motivo es obligatorio.",
+      "delete": "Mover a la Papelera",
       "cancel": "Cancelar",
-      "deleting": "Eliminando...",
-      "deleted": "Se eliminaron {count} beneficiarios.",
-      "partialFailed": "No se pudieron eliminar {failed} de {total} beneficiarios seleccionados."
+      "deleting": "Moviendo...",
+      "deleted": "Se movieron {count} beneficiarios a la Papelera.",
+      "partialFailed": "No se pudieron mover {failed} de {total} beneficiarios seleccionados a la Papelera."
     },
     "bulkDeactivate": {
       "button": "Desactivar seleccionados ({count})",
@@ -1256,5 +1257,52 @@
     "close": "Cerrar",
     "retry": "Reintentar",
     "generic": "Se produjo un error. Inténtelo de nuevo."
+  },
+  "trash": {
+    "title": "Papelera",
+    "description": "Beneficiarios movidos a la Papelera. Los datos se conservan y se pueden restaurar en cualquier momento.",
+    "info": "Los datos en la Papelera no se eliminan de forma permanente y no entran en los recuentos, las listas, el archivo ni la exportación. Restaure para devolverlos a los datos activos.",
+    "loadFailed": "No se pudieron cargar los datos de la Papelera.",
+    "propagateFailed": "Los datos se restauraron, pero no se pudo actualizar el archivo de hoy.",
+    "loading": "Cargando datos...",
+    "searchPlaceholder": "Buscar por nombre, NIK, NISN o institución...",
+    "total": "{total} elementos en la Papelera",
+    "backToBeneficiaries": "Volver a la lista de beneficiarios",
+    "table": {
+      "title": "Lista de la Papelera",
+      "description": "Haga clic en el encabezado para ordenar los datos.",
+      "pageSize": "Filas por página",
+      "selectAll": "Seleccionar todo",
+      "selectRow": "Seleccionar a {nama}",
+      "nama": "Nombre",
+      "lembaga": "Institución",
+      "kategori": "Categoría",
+      "kelas": "Clase",
+      "status": "Estado",
+      "alasan": "Motivo",
+      "dihapusPada": "Eliminado el",
+      "dihapusOleh": "Eliminado por",
+      "aksi": "Acción",
+      "restore": "Restaurar"
+    },
+    "bulkRestore": {
+      "button": "Restaurar seleccionados ({count})"
+    },
+    "restore": {
+      "title": "Restaurar beneficiario",
+      "description": "Se devolverán {count} beneficiarios a los datos activos con el mismo estado anterior.",
+      "selectedTitle": "Beneficiarios que se restaurarán",
+      "andMore": "y {count} beneficiarios más",
+      "reason": "Motivo de la restauración (opcional)",
+      "reasonPlaceholder": "Explique el motivo de la restauración (opcional)...",
+      "cancel": "Cancelar",
+      "confirm": "Restaurar",
+      "restoring": "Restaurando..."
+    },
+    "restoreBulk": {
+      "title": "Restaurar beneficiarios seleccionados"
+    },
+    "restored": "Se restauraron {count} beneficiarios.",
+    "partialFailed": "No se pudieron restaurar {failed} de {total} beneficiarios seleccionados."
   }
 }

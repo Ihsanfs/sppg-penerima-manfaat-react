@@ -225,6 +225,25 @@ export default function Beneficiaries() {
     setSelectedRows({});
   };
 
+  // Propagasi perubahan LIVE ke arsip: setelah tambah/ubah/nonaktifkan/
+  // pindah ke Sampah, arsip hari ini dan sesudahnya ikut berubah (lembaga
+  // yang berubah dihitung ulang dari data aktif); arsip sebelum hari ini
+  // tidak disentuh. Kegagalan propagasi tidak membatalkan perubahan data
+  // — hanya dilaporkan supaya bisa dicoba lagi.
+  const propagateArchives = async (institutionIds: number[]) => {
+    const unique = [
+      ...new Set(institutionIds.filter((id) => Number.isFinite(id))),
+    ];
+    if (unique.length === 0) return;
+    try {
+      await api.refreshLiveArchives(unique);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memperbarui arsip.",
+      );
+    }
+  };
+
   // Memuat SATU halaman hasil dari server (page 0-based di sini, 1-based di
   // API). Pilihan checkbox dipertahankan saat pindah halaman dan hanya
   // dikosongkan bila clearSelection diminta (filter/pencarian berubah).
@@ -431,6 +450,7 @@ export default function Beneficiaries() {
     setBulkDeleting(true);
     setError(null);
     const ids = Array.from(selectedIds).sort((a, b) => a - b);
+    const institutionIds = ids.map((id) => selectedRows[id]?.institution_id ?? 0);
     let success = 0;
     let failed = 0;
     for (const id of ids) {
@@ -445,7 +465,10 @@ export default function Beneficiaries() {
     setBulkDeleteOpen(false);
     setBulkDeleteReason("");
     clearSelection();
-    if (success > 0) setNotice(t("bulkDelete.deleted", { count: success }));
+    if (success > 0) {
+      setNotice(t("bulkDelete.deleted", { count: success }));
+      await propagateArchives(institutionIds);
+    }
     if (failed > 0)
       setError(t("bulkDelete.partialFailed", { failed, total: ids.length }));
     await loadList(listFilter, pageIndex);
@@ -509,8 +532,12 @@ export default function Beneficiaries() {
     setBulkDeactivateOpen(false);
     setBulkDeactivateReason("");
     clearSelection();
-    if (success > 0)
+    if (success > 0) {
       setNotice(t("bulkDeactivate.deactivated", { count: success }));
+      await propagateArchives(
+        deactivateTargets.map((row) => row.institution_id),
+      );
+    }
     if (failed > 0)
       setError(
         t("bulkDeactivate.partialFailed", {
@@ -558,16 +585,18 @@ export default function Beneficiaries() {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     if (!deleteReason.trim()) {
-      setError("Alasan penghapusan wajib diisi.");
+      setError("Alasan wajib diisi.");
       return;
     }
     setDeleting(true);
     setError(null);
     try {
       await api.deleteBeneficiary(deleteTarget.id, deleteReason.trim());
-      setNotice(`Penerima "${deleteTarget.nama}" dihapus.`);
+      setNotice(`Penerima "${deleteTarget.nama}" dipindahkan ke Sampah.`);
+      const institutionId = deleteTarget.institution_id;
       setDeleteTarget(null);
       setDeleteReason("");
+      await propagateArchives([institutionId]);
       await loadList(listFilter, pageIndex);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menghapus data.");
@@ -605,6 +634,11 @@ export default function Beneficiaries() {
     setError(null);
     try {
       const payload = toPayload(form);
+      // Lembaga lama bila pindah lembaga saat ubah — kedua lembaganya
+      // perlu propagasi arsip.
+      const oldInstitutionId = editingId
+        ? (rows.find((row) => row.id === editingId)?.institution_id ?? 0)
+        : 0;
       if (editingId) {
         await api.updateBeneficiary(editingId, {
           ...payload,
@@ -633,6 +667,10 @@ export default function Beneficiaries() {
       setFormOpen(false);
       // Setelah tambah baru, baris baru berada di halaman 1 (urut id terbaru);
       // setelah ubah, tetap di halaman yang sedang tampil.
+      await propagateArchives([
+        Number(form.institution_id),
+        oldInstitutionId,
+      ]);
       await loadList(listFilter, editingId ? pageIndex : 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan data.");
@@ -956,7 +994,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Hapus"
+            aria-label="Pindahkan ke Sampah"
             onClick={() => openDelete(info.row.original)}
           >
             <TrashBinIcon className="size-4 text-red-500" />
@@ -1456,8 +1494,8 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
       <FormModal
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        title="Hapus Penerima"
-        description="Alasan penghapusan wajib diisi dan akan disimpan pada Riwayat Perubahan."
+        title="Pindahkan ke Sampah"
+        description="Alasan wajib diisi dan akan disimpan pada Riwayat Perubahan. Data tidak dihapus permanen dan bisa dikembalikan dari halaman Sampah."
         footer={
           <>
             <Button
@@ -1473,7 +1511,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               onClick={() => void confirmDelete()}
               disabled={deleting || !deleteReason.trim()}
             >
-              {deleting ? "Menghapus..." : "Hapus"}
+              {deleting ? "Memindahkan..." : "Pindahkan ke Sampah"}
             </Button>
           </>
         }
@@ -1481,7 +1519,7 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
         <div className="space-y-4">
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-white/3">
             <p className="text-xs font-bold tracking-wide text-gray-500 uppercase dark:text-gray-400">
-              Data yang akan dihapus
+              Data yang akan dipindahkan ke Sampah
             </p>
             <p className="mt-1 font-semibold text-gray-800 dark:text-white/90">
               {deleteTarget?.nama}
@@ -1491,12 +1529,12 @@ ${groupHtml || '<p style="text-align:center;color:#6b7280;padding:16pt 0">Tidak 
               {deleteTarget ? kategoriLabel(deleteTarget.kategori) : "-"}
             </p>
           </div>
-          <FormField label="Alasan Penghapusan (wajib)">
+          <FormField label="Alasan (wajib)">
             <Textarea
               required
               value={deleteReason}
               onChange={(event) => setDeleteReason(event.target.value)}
-              placeholder="Jelaskan alasan penghapusan data..."
+              placeholder="Jelaskan alasan memindahkan data ke Sampah..."
             />
           </FormField>
         </div>

@@ -17,6 +17,7 @@ import PublicDashboard from "@/pages/sppg/PublicDashboard";
 import Reports from "@/pages/sppg/Reports";
 import ServiceSchedules from "@/pages/sppg/ServiceSchedules";
 import SppgProfile from "@/pages/sppg/SppgProfile";
+import Trash from "@/pages/sppg/Trash";
 import Users from "@/pages/sppg/Users";
 import { Route, Routes } from "react-router";
 
@@ -31,6 +32,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="data-penerima-manfaat" element={<DataPenerimaManfaat />} />
           <Route path="beneficiaries" element={<Beneficiaries />} />
+          <Route path="trash" element={<Trash />} />
           <Route path="institutions" element={<Institutions />} />
           <Route path="categories" element={<Categories />} />
           <Route path="impor-ekspor" element={<ImporEkspor />} />

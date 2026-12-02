@@ -16,6 +16,11 @@ export type Beneficiary = {
   institution_tipe?: string | null;
   created_at?: string;
   updated_at?: string;
+  /** Sampah: terisi bila penerima dipindahkan ke Sampah (bukan dihapus). */
+  deleted_at?: string | null;
+  deleted_reason?: string | null;
+  deleted_by?: number | null;
+  deleted_by_name?: string | null;
 };
 
 export type Institution = {
@@ -337,6 +342,8 @@ export type ImportResult = {
   gagal: number;
   total: number;
   errors: Array<{ baris: number; pesan: string }>;
+  /** Lembaga yang mendapat baris baru — dipakai propagasi arsip. */
+  institutions?: number[];
 };
 
 export type ManualBookData = {

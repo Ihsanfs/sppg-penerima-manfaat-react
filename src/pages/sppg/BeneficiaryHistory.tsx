@@ -22,13 +22,19 @@ const selectClass =
 const AKSI_LABEL: Record<string, string> = {
   dibuat: "Dibuat",
   diperbarui: "Diperbarui",
-  dihapus: "Dihapus",
+  dihapus: "Dihapus ke Sampah",
+  dipulihkan: "Dipulihkan dari Sampah",
+  dinonaktifkan: "Dinonaktifkan",
+  diaktifkan: "Diaktifkan",
 };
 
 const AKSI_COLOR: Record<string, "success" | "warning" | "error" | "gray"> = {
   dibuat: "success",
   diperbarui: "warning",
   dihapus: "error",
+  dipulihkan: "success",
+  dinonaktifkan: "warning",
+  diaktifkan: "success",
 };
 
 const FIELD_LABEL: Record<string, string> = {

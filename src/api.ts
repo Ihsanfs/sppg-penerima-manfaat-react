@@ -272,10 +272,24 @@ export const api = {
   ) => api.post<Beneficiary | { ok: boolean; created: number }>("/beneficiaries", body),
   updateBeneficiary: (id: number, body: Partial<Beneficiary> & { alasan?: string }) =>
     api.put<Beneficiary>(`/beneficiaries/${id}`, body),
+  // Hapus = PINDAH KE SAMPAH (bukan hapus permanen): baris tetap
+  // tersimpan dan bisa dipulihkan dari halaman Sampah.
   deleteBeneficiary: (id: number, alasan?: string) =>
     api.delete<{ ok: boolean }>(
       `/beneficiaries/${id}${alasan ? `?alasan=${encodeURIComponent(alasan)}` : ""}`,
     ),
+  // Isi Sampah: penerima yang dihapus beserta alasan dan tanggalnya.
+  trashBeneficiaries: (params: { q?: string; page?: number; limit?: number } = {}) => {
+    const search = new URLSearchParams();
+    if (params.q) search.set("q", params.q);
+    search.set("page", String(params.page ?? 1));
+    search.set("limit", String(params.limit ?? 10));
+    return api.get<Paginated<Beneficiary>>(
+      `/beneficiaries/trash?${search.toString()}`,
+    );
+  },
+  restoreBeneficiary: (id: number, alasan?: string) =>
+    api.post<Beneficiary>(`/beneficiaries/${id}/restore`, { alasan }),
 
   institutions: () => api.get<{ data: Institution[] }>("/institutions"),
   createInstitution: (body: Partial<Institution>) =>
@@ -319,7 +333,18 @@ export const api = {
       detail: DailyReportDetail;
       total: number;
       institution: SnapshotInstitution;
+      updated: { tanggal: string; total: number }[];
     }>(`/daily-reports/${tanggal}/institutions/${institutionId}/refresh`, {}),
+  // Propagasi perubahan LIVE ke arsip mulai tanggal berlaku (default hari
+  // ini): dipakai halaman Daftar Penerima Manfaat dan impor setelah
+  // tambah/ubah/nonaktifkan/pindah-ke-Sampah/pulihkan, supaya arsip hari
+  // ini dan sesudahnya ikut berubah. Arsip sebelum tanggal itu tidak
+  // disentuh.
+  refreshLiveArchives: (institutionIds: number[], tanggal?: string) =>
+    api.post<{ ok: boolean; fromTanggal: string; updated: { institution_id: number; tanggal: string; total: number }[] }>(
+      "/daily-reports/refresh-live",
+      { institution_ids: institutionIds, tanggal },
+    ),
   dataPenerimaManfaat: (params: { tanggal?: string; bulan?: string } = {}) => {
     const search = new URLSearchParams();
     if (params.tanggal) search.set("tanggal", params.tanggal);
