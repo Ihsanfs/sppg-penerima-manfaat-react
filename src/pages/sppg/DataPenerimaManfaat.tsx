@@ -992,11 +992,13 @@ export default function DataPenerimaManfaat() {
     setError(null);
     setFlash(null);
     try {
-      const result = await api.updateDailyReportDetail(
-        data.tanggal,
-        editRow.id,
-        body,
-      );
+      // Hari ini tampilannya LIVE: angka rincian dihitung dari baris
+      // penerima aktif, jadi ubah baris live-nya (bukan snapshot beku —
+      // PUT detail arsip akan 404 bila laporan hari ini belum ada, dan
+      // kalaupun ada hasilnya tidak terlihat di tampilan live).
+      const result = data.isToday
+        ? await api.updateLiveInstitutionDetail(editRow.id, body)
+        : await api.updateDailyReportDetail(data.tanggal, editRow.id, body);
       setFlash(
         t("editDetail.success", {
           institution: editRow.nama,
@@ -1013,20 +1015,26 @@ export default function DataPenerimaManfaat() {
     }
   };
 
-  const namaLembaga = (row: SnapshotInstitution) =>
-    isArchiveSaved ? (
-      <button
-        type="button"
-        onClick={() => openDetail(row)}
-        className="font-semibold text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
-      >
-        {row.nama}
-      </button>
-    ) : (
-      <span className="font-semibold text-gray-800 dark:text-white/90">
-        {row.nama}
-      </span>
-    );
+  /**
+   * Nama lembaga selalu berupa tombol yang membuka dialog detail lembaga —
+   * baik di tampilan LIVE (hari ini), arsip tersimpan, maupun tanggal
+   * carry-forward. Sebelumnya hanya arsip tersimpan yang bisa diklik;
+   * di tampilan live nama hanya teks biasa sehingga tidak bisa dibuka
+   * dan diedit (mis. Tk Pertiwi tanggal 2 Des 2026). Dialognya sendiri
+   * selalu membaca daftar penerima live, jadi bisa dibuka dari tanggal
+   * mana pun; per-baris Ubah/Nonaktifkan/Pindah ke Sampah bekerja
+   * terhadap data live, dan "Ubah Rincian" memakai endpoint live bila
+   * tanggalnya hari ini.
+   */
+  const namaLembaga = (row: SnapshotInstitution) => (
+    <button
+      type="button"
+      onClick={() => openDetail(row)}
+      className="font-semibold text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
+    >
+      {row.nama}
+    </button>
+  );
 
   const snapshot = data?.snapshot;
   const institusi = snapshot?.institusi ?? [];
@@ -1768,6 +1776,11 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
               onSubmit={editForm.handleSubmit(submitEdit)}
               className="space-y-4"
             >
+              {data?.isToday && (
+                <p className="rounded-lg bg-blue-50 px-3 py-2.5 text-xs text-blue-800 dark:bg-blue-500/10 dark:text-blue-300">
+                  {t("editDetail.liveHint")}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 {editableFields(editRow).map((key) => {
                   const error = editForm.formState.errors[key];
@@ -1872,7 +1885,7 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                   </div>
                 </div>
                 <p className="mt-2 text-[0.7rem] text-gray-500 dark:text-gray-400">
-                  {t("detail.liveNote")}
+                  {t(data?.isToday ? "detail.liveNoteToday" : "detail.liveNote")}
                 </p>
               </div>
 
@@ -2258,9 +2271,16 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                 <Button type="button" variant="outline" onClick={closeDetail}>
                   {t("detail.close")}
                 </Button>
-                <Button type="button" onClick={openEditFromDetail}>
-                  {t("detail.edit")}
-                </Button>
+                {/* Ubah Rincian hanya untuk arsip tersimpan dan tampilan
+                    live: di tanggal carry-forward (tanpa laporan) tidak
+                    ada snapshot tanggal itu yang bisa diubah, dan
+                    mengubah angka live dari tanggal lama akan
+                    membingungkan — ubah per baris tetap tersedia. */}
+                {(data?.isToday || isArchiveSaved) && (
+                  <Button type="button" onClick={openEditFromDetail}>
+                    {t("detail.edit")}
+                  </Button>
+                )}
               </DialogFooter>
             </div>
           )}

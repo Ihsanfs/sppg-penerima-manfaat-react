@@ -324,6 +324,21 @@ export const api = {
       `/daily-reports/${tanggal}/details/${institutionId}`,
       body,
     ),
+  // Ubah rincian lembaga terhadap DATA LIVE (tanggal hari ini): jumlah
+  // naik menambah baris agregat, jumlah turun menonaktifkan baris agregat
+  // terbaru. Arsip hari ini dan sesudahnya ikut diperbarui; arsip lama
+  // tidak disentuh. Dipakai dialog arsip saat tanggalnya hari ini, karena
+  // angka live dihitung dari baris penerima aktif (bukan snapshot beku).
+  updateLiveInstitutionDetail: (
+    institutionId: number,
+    body: Partial<Record<DailyReportDetailKey, number>>,
+  ) =>
+    api.put<{
+      ok: boolean;
+      total: number;
+      detail: DailyReportDetail;
+      updated: { tanggal: string; total: number }[];
+    }>(`/institutions/${institutionId}/live-detail`, body),
   // Hitung ulang rincian satu lembaga pada laporan tanggal tertentu dari
   // baris penerima AKTIF saat ini — dipakai setelah perubahan status dari
   // dialog arsip, supaya total arsip tanggal itu ikut berubah.

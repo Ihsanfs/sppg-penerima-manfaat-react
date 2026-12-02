@@ -1068,7 +1068,8 @@
       "cancel": "Abbrechen",
       "success": "Daten von {institution} für den {tanggal} aktualisiert. Insgesamt {total} Leistungsempfänger für den {tanggal}.",
       "invalidNumber": "Geben Sie eine ganze Zahl ab 0 ein.",
-      "smkCalculated": "Berufsschule (automatisch berechnet)"
+      "smkCalculated": "Berufsschule (automatisch berechnet)",
+      "liveHint": "Diese Änderung bearbeitet die Live-Daten der Empfänger: Eine Erhöhung fügt aggregierte Zeilen hinzu, eine Verringerung deaktiviert die neuesten aggregierten Zeilen. Das Archiv von heute und danach wird aktualisiert; frühere Archive bleiben unverändert."
     },
     "fields": {
       "tk_paud": "Kindergarten",
@@ -1102,6 +1103,7 @@
       "error": "Die Liste der Leistungsempfänger konnte nicht geladen werden.",
       "snapshotRefreshFailed": "Der Status wurde geändert, aber die Archivsumme konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die aktuellen Zahlen zu sehen.",
       "liveNote": "Die Liste unten stammt aus den aktuellen Empfängerdaten; die Zahlen der Übersicht stammen aus dem Archiv dieses Datums.",
+      "liveNoteToday": "Die Liste und die Zusammenfassungszahlen unten werden aus den aktuellen Daten der aktiven Empfänger berechnet.",
       "kelas": "Klasse {kelas}",
       "total": "Gesamt",
       "status": {

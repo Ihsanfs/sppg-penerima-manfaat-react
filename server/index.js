@@ -1053,6 +1053,301 @@ app.put(
 );
 
 /**
+ * UBAH RINCIAN LEMBAGA TERHADAP DATA LIVE (tanggal hari ini).
+ *
+ * Berbeda dengan PUT detail arsip di atas yang mengubah angka snapshot
+ * beku: angka LIVE dihitung dari baris penerima aktif (buildSnapshot),
+ * jadi mengubah snapshot tidak akan terlihat. Endpoint ini menyesuaikan
+ * baris penerima itu sendiri supaya angka live benar-benar berubah:
+ * - Jumlah naik: tambah baris agregat (cermin POST /api/beneficiaries
+ *   input_mode agregat — nama "Penerima Manfaat <lembaga> #n").
+ * - Jumlah turun: nonaktifkan baris agregat TERBARU dulu; baris bernama
+ *   tidak pernah disentuh otomatis — bila baris agregat tidak cukup,
+ *   seluruh perubahan dibatalkan (422) dan pengguna diminta menonaktifkan
+ *   manual lewat daftar penerima.
+ * Setelah commit, perubahan dipropagasikan maju ke arsip hari ini dan
+ * sesudahnya (refreshInstitutionFromDate); arsip sebelumnya tidak
+ * disentuh — cermin semantik tanggal berlaku propagasi live → arsip.
+ */
+const LIVE_DETAIL_LABEL = {
+  tk_paud: 'TK/PAUD',
+  kelas_1: 'Kelas 1',
+  kelas_2: 'Kelas 2',
+  kelas_3: 'Kelas 3',
+  kelas_4: 'Kelas 4',
+  kelas_5: 'Kelas 5',
+  kelas_6: 'Kelas 6',
+  guru: 'Guru',
+  balita: 'Balita',
+  bumil: 'Ibu Hamil',
+  busui: 'Ibu Menyusui',
+  kader: 'Kader',
+};
+
+/** Kunci rincian yang bisa diubah per tipe/jenjang — cermin editableFields di DataPenerimaManfaat.tsx. */
+function liveEditableKeys(tipe, jenjang) {
+  if (tipe === 'posyandu') return ['balita', 'bumil', 'busui', 'kader'];
+  if (jenjang === 'tk_paud') return ['tk_paud', 'guru'];
+  if (jenjang === 'sd')
+    return ['kelas_1', 'kelas_2', 'kelas_3', 'kelas_4', 'kelas_5', 'kelas_6', 'guru'];
+  if (jenjang === 'smk') return ['kelas_1', 'kelas_2', 'kelas_3', 'guru'];
+  return ['guru'];
+}
+
+/** Petakan kunci rincian ke (kategori, kelas) baris penerima — cermin applyCount di snapshot.js. */
+function liveDetailBucket(key, jenjang) {
+  if (
+    key === 'tk_paud' ||
+    key === 'guru' ||
+    key === 'balita' ||
+    key === 'bumil' ||
+    key === 'busui' ||
+    key === 'kader'
+  ) {
+    return { kategori: key, kelas: null };
+  }
+  if (key.startsWith('kelas_')) {
+    return {
+      kategori: jenjang === 'smk' ? 'smk' : 'sd',
+      kelas: Number(key.slice('kelas_'.length)),
+    };
+  }
+  return null;
+}
+
+app.put(
+  '/api/institutions/:id/live-detail',
+  auth,
+  asyncRoute(async (req, res) => {
+    const institutionId = Number(req.params.id);
+    if (!Number.isInteger(institutionId)) {
+      return res.status(400).json({ message: 'Lembaga tidak valid.' });
+    }
+    const inst = await one(
+      'SELECT id, nama, tipe, jenjang FROM institutions WHERE id = $1',
+      [institutionId],
+    );
+    if (!inst) {
+      return res.status(404).json({ message: 'Lembaga tidak ditemukan.' });
+    }
+
+    const editable = liveEditableKeys(inst.tipe, inst.jenjang);
+    const body = req.body || {};
+    const targets = {};
+    for (const key of editable) {
+      if (!Object.hasOwn(body, key)) continue;
+      const raw = body[key];
+      const value =
+        typeof raw === 'number'
+          ? raw
+          : /^\d+$/.test(String(raw))
+            ? Number(raw)
+            : Number.NaN;
+      if (!Number.isInteger(value) || value < 0) {
+        return res
+          .status(422)
+          .json({ message: `Nilai ${key} harus bilangan bulat 0 atau lebih.` });
+      }
+      targets[key] = value;
+    }
+    if (Object.keys(targets).length === 0) {
+      return res.status(422).json({ message: 'Tidak ada rincian yang diubah.' });
+    }
+
+    const computed = await computeInstitutionDetailFromLive(institutionId);
+    if (!computed) {
+      return res.status(404).json({ message: 'Lembaga tidak ditemukan.' });
+    }
+    const before = computed.detail;
+    const beforeTotal = Number(before.total || 0);
+    const today = todayString();
+    const bulanNow = Number(today.slice(5, 7));
+    const tahunNow = Number(today.slice(0, 4));
+
+    const createdRows = [];
+    const deactivatedRows = [];
+    const client = await pool.connect();
+    let next;
+    try {
+      await client.query('BEGIN');
+      next = { ...before };
+      for (const key of Object.keys(targets)) {
+        const target = targets[key];
+        const current = Number(before[key] || 0);
+        const delta = target - current;
+        if (delta === 0) {
+          next[key] = target;
+          continue;
+        }
+        const bucket = liveDetailBucket(key, inst.jenjang);
+        const kelasCond =
+          bucket.kelas === null ? 'b.kelas IS NULL' : `b.kelas = ${bucket.kelas}`;
+        if (delta > 0) {
+          const kelasLabel = bucket.kelas ? ` (Kelas ${bucket.kelas})` : '';
+          const baseName = `Penerima Manfaat ${inst.nama}${kelasLabel}`;
+          const existing = await client.query(
+            `SELECT COUNT(*)::int AS n FROM beneficiaries b
+             WHERE b.institution_id = $1 AND b.kategori = $2 AND ${kelasCond}
+               AND b.deleted_at IS NULL AND b.nama LIKE 'Penerima Manfaat %'`,
+            [institutionId, bucket.kategori],
+          );
+          let index = Number(existing.rows[0]?.n || 0);
+          const placeholders = BENEF_FIELDS.map((_, i) => `$${i + 1}`).join(', ');
+          for (let i = 0; i < delta; i += 1) {
+            index += 1;
+            const values = [
+              institutionId,
+              `${baseName} #${index}`,
+              null,
+              null,
+              'L',
+              bucket.kategori,
+              bucket.kelas,
+              null,
+              'aktif',
+              bulanNow,
+              tahunNow,
+              'Diinput via rekapitulasi jumlah/agregat.',
+            ];
+            const inserted = await client.query(
+              `INSERT INTO beneficiaries (${BENEF_FIELDS.join(', ')}, created_at, updated_at)
+               VALUES (${placeholders}, NOW(), NOW()) RETURNING *`,
+              values,
+            );
+            createdRows.push(inserted.rows[0]);
+          }
+          next[key] = target;
+        } else {
+          const need = -delta;
+          const rows = await client.query(
+            `SELECT * FROM beneficiaries b
+             WHERE b.institution_id = $1 AND b.kategori = $2 AND ${kelasCond}
+               AND b.status = 'aktif' AND b.deleted_at IS NULL
+               AND b.nama LIKE 'Penerima Manfaat %'
+             ORDER BY b.id DESC LIMIT $3`,
+            [institutionId, bucket.kategori, need],
+          );
+          if (rows.rows.length < need) {
+            const named = await client.query(
+              `SELECT COUNT(*)::int AS n FROM beneficiaries b
+               WHERE b.institution_id = $1 AND b.kategori = $2 AND ${kelasCond}
+                 AND b.status = 'aktif' AND b.deleted_at IS NULL
+                 AND b.nama NOT LIKE 'Penerima Manfaat %'`,
+              [institutionId, bucket.kategori],
+            );
+            const namedCount = Number(named.rows[0]?.n || 0);
+            const err = new Error(
+              `${LIVE_DETAIL_LABEL[key] ?? key} hanya memiliki ${rows.rows.length} baris agregat yang bisa dinonaktifkan, padahal perlu dikurangi ${need}.` +
+                (namedCount > 0
+                  ? ` Masih ada ${namedCount} penerima bernama — nonaktifkan manual lewat daftar penerima.`
+                  : ''),
+            );
+            err.status = 422;
+            throw err;
+          }
+          for (const row of rows.rows) {
+            const updated = await client.query(
+              `UPDATE beneficiaries SET status = 'non_aktif', updated_at = NOW()
+               WHERE id = $1 RETURNING *`,
+              [row.id],
+            );
+            deactivatedRows.push(updated.rows[0]);
+          }
+          next[key] = target;
+        }
+      }
+      // SMK: kolom smk diturunkan dari Kelas 1-3 (cermin PUT detail arsip).
+      if (inst.jenjang === 'smk') {
+        const beforeKelas =
+          Number(before.kelas_1 || 0) +
+          Number(before.kelas_2 || 0) +
+          Number(before.kelas_3 || 0);
+        const nextKelas =
+          Number(next.kelas_1 || 0) +
+          Number(next.kelas_2 || 0) +
+          Number(next.kelas_3 || 0);
+        const lump =
+          beforeKelas > 0
+            ? Math.max(0, Number(before.smk || 0) - beforeKelas)
+            : 0;
+        next.smk =
+          nextKelas === 0 && beforeKelas === 0
+            ? Number(before.smk || 0)
+            : nextKelas + lump;
+      }
+      const newTotal = detailTotal(next, inst.jenjang);
+      await client.query(
+        `INSERT INTO audit_logs
+          (user_id, tanggal_data, aksi, sumber, total_sebelum, total_sesudah, selisih, catatan, created_at, updated_at)
+         VALUES ($1,$2,'update','manual',$3,$4,$5,$6,NOW(),NOW())`,
+        [
+          req.user?.id ?? null,
+          today,
+          beforeTotal,
+          newTotal,
+          newTotal - beforeTotal,
+          `Ubah rincian ${inst.nama} (data live) pada ${today}.`,
+        ],
+      );
+      await client.query('COMMIT');
+      next.total = newTotal;
+    } catch (err) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Sudah commit/rollback — abaikan.
+      }
+      if (err.status === 422) {
+        return res.status(422).json({ message: err.message });
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    // Riwayat per baris (di luar transaksi; kegagalan di sini tidak
+    // membatalkan perubahan rincian yang sudah tersimpan).
+    for (const row of createdRows) {
+      try {
+        await writeBeneficiaryHistory(
+          'dibuat',
+          row,
+          inst.nama,
+          req.user?.id,
+          'Ditambah lewat Ubah Rincian Lembaga (data live).',
+          row,
+        );
+      } catch {
+        // Riwayat gagal tercatat — perubahan tetap berlaku.
+      }
+    }
+    for (const row of deactivatedRows) {
+      try {
+        await writeBeneficiaryHistory(
+          'diperbarui',
+          row,
+          inst.nama,
+          req.user?.id,
+          'Dinonaktifkan lewat Ubah Rincian Lembaga (data live).',
+          { status: { dari: 'aktif', ke: 'non_aktif' } },
+        );
+      } catch {
+        // Riwayat gagal tercatat — perubahan tetap berlaku.
+      }
+    }
+
+    // Propagasi maju: arsip hari ini dan sesudahnya dihitung ulang dari
+    // data live; arsip sebelumnya tidak disentuh.
+    const updated = await refreshInstitutionFromDate(
+      institutionId,
+      today,
+      req.user?.id,
+    );
+    res.json({ ok: true, total: next.total, detail: next, updated });
+  }),
+);
+
+/**
  * Hitung ulang rincian SATU lembaga di DALAM satu laporan arsip dari
  * baris penerima AKTIF saat ini (detail lembaga + agregat laporan + log
  * audit). Mengembalikan null bila laporan itu tidak punya baris rincian

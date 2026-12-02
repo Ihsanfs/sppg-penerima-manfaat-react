@@ -1084,7 +1084,8 @@
       "cancel": "Batal",
       "success": "Rincian {institution} untuk {tanggal} berhasil diubah. Total {total} penerima manfaat untuk {tanggal}.",
       "invalidNumber": "Isi bilangan bulat 0 atau lebih.",
-      "smkCalculated": "SMK (terhitung otomatis)"
+      "smkCalculated": "SMK (terhitung otomatis)",
+      "liveHint": "Perubahan ini mengubah data penerima live: jumlah yang naik menambah baris agregat, jumlah yang turun menonaktifkan baris agregat terbaru. Arsip hari ini dan sesudahnya ikut diperbarui; arsip sebelumnya tidak berubah."
     },
     "fields": {
       "tk_paud": "TK / PAUD",
@@ -1118,6 +1119,7 @@
       "error": "Gagal memuat daftar penerima.",
       "snapshotRefreshFailed": "Status berhasil diubah, tetapi total arsip gagal diperbarui. Muat ulang halaman untuk melihat angka terbaru.",
       "liveNote": "Daftar di bawah ini diambil dari data penerima saat ini; angka ringkasan berasal dari arsip tanggal ini.",
+      "liveNoteToday": "Daftar dan angka ringkasan di bawah ini dihitung dari data penerima aktif saat ini.",
       "kelas": "Kelas {kelas}",
       "total": "Total",
       "status": {

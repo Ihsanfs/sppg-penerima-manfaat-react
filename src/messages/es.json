@@ -1068,7 +1068,8 @@
       "cancel": "Cancelar",
       "success": "Datos de {institution} para el {tanggal} actualizados. Total de {total} beneficiarios para el {tanggal}.",
       "invalidNumber": "Ingresa un número entero de 0 o más.",
-      "smkCalculated": "SMK (calculado automáticamente)"
+      "smkCalculated": "SMK (calculado automáticamente)",
+      "liveHint": "Este cambio modifica los datos de beneficiarios en vivo: un aumento añade filas agregadas y una disminución desactiva las filas agregadas más recientes. El archivo de hoy y los posteriores se actualizan; los anteriores no cambian."
     },
     "fields": {
       "tk_paud": "Preescolar",
@@ -1102,6 +1103,7 @@
       "error": "No se pudo cargar la lista de beneficiarios.",
       "snapshotRefreshFailed": "El estado se cambió correctamente, pero no se pudo actualizar el total del archivo. Recarga la página para ver las cifras más recientes.",
       "liveNote": "La lista siguiente proviene de los datos actuales de beneficiarios; las cifras del resumen provienen del archivo de esta fecha.",
+      "liveNoteToday": "La lista y las cifras del resumen siguientes se calculan a partir de los datos actuales de beneficiarios activos.",
       "kelas": "Clase {kelas}",
       "total": "Total",
       "status": {
