@@ -1107,6 +1107,8 @@
       "close": "Tutup",
       "edit": "Ubah Rincian",
       "empty": "Belum ada penerima manfaat untuk lembaga ini.",
+      "searchPlaceholder": "Cari nama penerima...",
+      "searchEmpty": "Tidak ada penerima yang cocok dengan pencarian \"{query}\".",
       "loading": "Memuat daftar penerima…",
       "error": "Gagal memuat daftar penerima.",
       "liveNote": "Daftar di bawah ini diambil dari data penerima saat ini; angka ringkasan berasal dari arsip tanggal ini.",
@@ -1119,6 +1121,7 @@
         "lulus": "Lulus"
       },
       "table": {
+        "no": "No",
         "nama": "Nama",
         "kategori": "Kategori",
         "kelas": "Kelas",

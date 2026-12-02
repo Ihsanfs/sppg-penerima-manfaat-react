@@ -153,9 +153,14 @@ export const api = {
 
   beneficiaries: () =>
     api.get<Paginated<Beneficiary>>("/beneficiaries?limit=100"),
-  beneficiariesByInstitution: (institutionId: number, page = 1, limit = 100) =>
+  beneficiariesByInstitution: (
+    institutionId: number,
+    page = 1,
+    limit = 100,
+    q = "",
+  ) =>
     api.get<Paginated<Beneficiary>>(
-      `/beneficiaries?institution_id=${institutionId}&page=${page}&limit=${limit}`,
+      `/beneficiaries?institution_id=${institutionId}&page=${page}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     ),
   createBeneficiary: (
     body: Partial<Beneficiary> & {

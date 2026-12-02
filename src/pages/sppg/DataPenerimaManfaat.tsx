@@ -16,8 +16,14 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslations } from "@/i18n";
+import { SearchIcon } from "@/icons";
 import type {
   Beneficiary,
   DailyReportDetailKey,
@@ -215,6 +221,10 @@ export default function DataPenerimaManfaat() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
+  /** Teks yang diketik di kotak pencarian dialog detail lembaga. */
+  const [detailSearch, setDetailSearch] = useState("");
+  /** Kata kunci pencarian yang sudah diterapkan ke server (debounce). */
+  const [detailQuery, setDetailQuery] = useState("");
   const [rowBusyId, setRowBusyId] = useState<number | null>(null);
   const [editBeneficiary, setEditBeneficiary] = useState<Beneficiary | null>(
     null,
@@ -297,70 +307,95 @@ export default function DataPenerimaManfaat() {
     return known[status] ?? status;
   };
 
+  /**
+   * Muat satu halaman daftar penerima lembaga (server-side, mengikuti kata
+   * kunci pencarian yang sedang diterapkan). `append` true menambah baris ke
+   * daftar yang sudah ada (tombol "Muat lagi"), false menggantinya.
+   */
+  const loadDetailPage = useCallback(
+    (
+      row: SnapshotInstitution,
+      page: number,
+      query: string,
+      append: boolean,
+    ) => {
+      const requestId = detailRequestRef.current + 1;
+      detailRequestRef.current = requestId;
+      setDetailLoading(true);
+      setDetailError(null);
+      api
+        .beneficiariesByInstitution(row.id, page, DETAIL_PAGE_SIZE, query)
+        .then((result) => {
+          if (detailRequestRef.current !== requestId) return;
+          setDetailRows((prev) =>
+            append ? [...prev, ...result.data] : result.data,
+          );
+          setDetailTotal(result.total);
+          setDetailPage(result.page);
+        })
+        .catch((err: Error) => {
+          if (detailRequestRef.current !== requestId) return;
+          setDetailError(err.message);
+        })
+        .finally(() => {
+          if (detailRequestRef.current !== requestId) return;
+          setDetailLoading(false);
+        });
+    },
+    [],
+  );
+
   /** Buka dialog detail lembaga dan muat halaman pertama daftar penerimanya. */
   const openDetail = (row: SnapshotInstitution) => {
-    const requestId = detailRequestRef.current + 1;
-    detailRequestRef.current = requestId;
+    detailRequestRef.current += 1;
     setDetailRow(row);
     setDetailRows([]);
     setDetailTotal(0);
     setDetailPage(1);
     setDetailError(null);
     setDetailNotice(null);
-    setDetailLoading(true);
+    setDetailSearch("");
+    setDetailQuery("");
     if (!categoryOptions) {
       api
         .options()
         .then((result) => setCategoryOptions(result))
         .catch(() => undefined);
     }
-    api
-      .beneficiariesByInstitution(row.id, 1, DETAIL_PAGE_SIZE)
-      .then((result) => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailRows(result.data);
-        setDetailTotal(result.total);
-        setDetailPage(result.page);
-      })
-      .catch((err: Error) => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailError(err.message);
-      })
-      .finally(() => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailLoading(false);
-      });
+    loadDetailPage(row, 1, "", false);
   };
 
   const loadMoreDetail = () => {
     if (!detailRow || detailLoading) return;
-    const requestId = detailRequestRef.current + 1;
-    detailRequestRef.current = requestId;
-    const nextPage = detailPage + 1;
-    setDetailLoading(true);
-    api
-      .beneficiariesByInstitution(detailRow.id, nextPage, DETAIL_PAGE_SIZE)
-      .then((result) => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailRows((prev) => [...prev, ...result.data]);
-        setDetailTotal(result.total);
-        setDetailPage(result.page);
-      })
-      .catch((err: Error) => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailError(err.message);
-      })
-      .finally(() => {
-        if (detailRequestRef.current !== requestId) return;
-        setDetailLoading(false);
-      });
+    loadDetailPage(detailRow, detailPage + 1, detailQuery, true);
   };
 
   const closeDetail = () => {
     detailRequestRef.current += 1;
     setDetailRow(null);
     setDetailNotice(null);
+    setDetailSearch("");
+    setDetailQuery("");
   };
+
+  /**
+   * Terapkan kata kunci pencarian ke server setelah pengguna berhenti mengetik
+   * (debounce 300 ms). Mengubah kata kunci memuat ulang dari halaman 1.
+   */
+  useEffect(() => {
+    if (detailRow === null) return;
+    const handle = window.setTimeout(() => {
+      const query = detailSearch.trim();
+      if (query === detailQuery) return;
+      setDetailQuery(query);
+      setDetailRows([]);
+      setDetailTotal(0);
+      setDetailPage(1);
+      setDetailError(null);
+      loadDetailPage(detailRow, 1, query, false);
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [detailSearch, detailRow, detailQuery, loadDetailPage]);
 
   /** Terapkan baris penerima yang baru diubah ke daftar yang sedang tampil. */
   const applyUpdatedBeneficiary = (updated: Beneficiary) => {
@@ -522,6 +557,19 @@ export default function DataPenerimaManfaat() {
       return (ia === -1 ? last : ia) - (ib === -1 ? last : ib);
     });
   }, [detailRows, categoryOptions]);
+
+  /**
+   * Nomor urut tiap baris penerima (1-based) mengikuti urutan daftar yang
+   * sedang dimuat: berlanjut antar halaman dan mengikuti urutan hasil
+   * pencarian saat pencarian aktif.
+   */
+  const detailRowNumbers = useMemo(() => {
+    const numbers = new Map<number, number>();
+    detailRows.forEach((row, index) => {
+      numbers.set(row.id, index + 1);
+    });
+    return numbers;
+  }, [detailRows]);
 
   const watchedDetail = useWatch({ control: editForm.control });
   const editTotal = editRow
@@ -1413,7 +1461,19 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
               )}
 
               <div>
-                <div className="flex items-baseline justify-between gap-2">
+                <InputGroup className="h-10 w-full">
+                  <InputGroupAddon align="inline-start">
+                    <SearchIcon className="size-5 text-gray-400" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    value={detailSearch}
+                    placeholder={t("detail.searchPlaceholder")}
+                    aria-label={t("detail.searchPlaceholder")}
+                    onChange={(event) => setDetailSearch(event.target.value)}
+                  />
+                </InputGroup>
+                <div className="mt-3 flex items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold text-gray-800 dark:text-white/90">
                     {t("detail.listTitle")}
                   </h3>
@@ -1435,7 +1495,9 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                     detailRows.length === 0 &&
                     !detailError && (
                       <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                        {t("detail.empty")}
+                        {detailQuery
+                          ? t("detail.searchEmpty", { query: detailQuery })
+                          : t("detail.empty")}
                       </p>
                     )}
                   {detailGroups.map(([kode, rows]) => (
@@ -1449,9 +1511,12 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                         </span>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[560px] text-sm">
+                        <table className="w-full min-w-[600px] text-sm">
                           <thead>
                             <tr className="border-b border-gray-200 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                              <th className="w-10 py-2 pe-2 text-start font-semibold tabular-nums">
+                                {t("detail.table.no")}
+                              </th>
                               <th className="py-2 pe-2 text-start font-semibold">
                                 {t("detail.table.nama")}
                               </th>
@@ -1475,6 +1540,9 @@ tfoot td { background: #f3f4f6; font-weight: bold; }
                                 key={row.id}
                                 className="border-b border-gray-100 dark:border-gray-800"
                               >
+                                <td className="py-2 pe-2 text-gray-500 tabular-nums dark:text-gray-400">
+                                  {detailRowNumbers.get(row.id) ?? "—"}
+                                </td>
                                 <td className="py-2 pe-2 font-medium text-gray-800 dark:text-white/90">
                                   {row.nama}
                                 </td>

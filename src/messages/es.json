@@ -1091,6 +1091,8 @@
       "close": "Cerrar",
       "edit": "Editar datos",
       "empty": "Aún no hay beneficiarios para esta institución.",
+      "searchPlaceholder": "Buscar nombre del beneficiario...",
+      "searchEmpty": "No hay beneficiarios que coincidan con la búsqueda \"{query}\".",
       "loading": "Cargando la lista de beneficiarios…",
       "error": "No se pudo cargar la lista de beneficiarios.",
       "liveNote": "La lista siguiente proviene de los datos actuales de beneficiarios; las cifras del resumen provienen del archivo de esta fecha.",
@@ -1103,6 +1105,7 @@
         "lulus": "Graduado"
       },
       "table": {
+        "no": "N.º",
         "nama": "Nombre",
         "kategori": "Categoría",
         "kelas": "Clase",

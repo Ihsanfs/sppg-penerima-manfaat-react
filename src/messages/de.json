@@ -1091,6 +1091,8 @@
       "close": "Schließen",
       "edit": "Daten bearbeiten",
       "empty": "Für diese Einrichtung gibt es noch keine Leistungsempfänger.",
+      "searchPlaceholder": "Name des Empfängers suchen...",
+      "searchEmpty": "Kein Empfänger passt zur Suche nach \"{query}\".",
       "loading": "Liste der Leistungsempfänger wird geladen…",
       "error": "Die Liste der Leistungsempfänger konnte nicht geladen werden.",
       "liveNote": "Die Liste unten stammt aus den aktuellen Empfängerdaten; die Zahlen der Übersicht stammen aus dem Archiv dieses Datums.",
@@ -1103,6 +1105,7 @@
         "lulus": "Absolviert"
       },
       "table": {
+        "no": "Nr.",
         "nama": "Name",
         "kategori": "Kategorie",
         "kelas": "Klasse",
