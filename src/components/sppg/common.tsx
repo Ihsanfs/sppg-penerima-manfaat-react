@@ -33,11 +33,13 @@ export function StatCard({
   value,
   hint,
   accent = "brand",
+  icon,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   accent?: "brand" | "green" | "blue" | "amber";
+  icon?: ReactNode;
 }) {
   const accents = {
     brand: "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400",
@@ -60,7 +62,14 @@ export function StatCard({
             </p>
           )}
         </div>
-        <span className={cn("size-10 rounded-xl", accents[accent])} />
+        <span
+          className={cn(
+            "flex size-10 items-center justify-center rounded-xl",
+            accents[accent],
+          )}
+        >
+          {icon}
+        </span>
       </div>
     </div>
   );

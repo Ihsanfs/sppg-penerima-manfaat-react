@@ -812,11 +812,17 @@ app.post('/api/daily-reports/save', auth, asyncRoute(async (req, res) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || tanggal > todayString()) {
     return res.status(422).json({ message: 'Tanggal tidak valid atau melebihi hari ini.' });
   }
-  // Sumber hanya nilai yang dikenal aplikasi ('cron' adalah nilai yang
-  // dikirim formulir laporan untuk "Otomatis"); string bebas akan
-  // tersimpan apa adanya dan merusak label/rekap di laporan mingguan.
+  // Sumber hanya nilai yang dikenal aplikasi. Nilai lama 'cron' (yang
+  // dulu dikirim formulir laporan untuk "Otomatis") dikanonikalisasi
+  // menjadi 'otomatis' agar laporan mingguan mengenalinya; string bebas
+  // lain jatuh ke 'manual' supaya label/rekap tidak rusak.
   const sumberRaw = String(req.body?.sumber || 'manual');
-  const sumber = ['manual', 'otomatis', 'cron'].includes(sumberRaw) ? sumberRaw : 'manual';
+  const sumber =
+    sumberRaw === 'cron'
+      ? 'otomatis'
+      : ['manual', 'otomatis'].includes(sumberRaw)
+        ? sumberRaw
+        : 'manual';
   const catatan = clean(req.body?.catatan);
   const client = await pool.connect();
 
@@ -1569,7 +1575,9 @@ app.post('/api/daily-reports/refresh-live', auth, asyncRoute(async (req, res) =>
 /* DATA PENERIMA MANFAAT (snapshot harian / arsip)                      */
 /* ------------------------------------------------------------------ */
 
-const SUMBER_LABEL = { manual: 'Manual', otomatis: 'Otomatis' };
+// 'cron' dipertahankan untuk baris lama yang tersimpan sebelum
+// kanonikalisasi (lihat POST /api/daily-reports/save).
+const SUMBER_LABEL = { manual: 'Manual', otomatis: 'Otomatis', cron: 'Otomatis' };
 
 async function snapshotFromReport(report) {
   const details = await many(
@@ -2098,16 +2106,19 @@ app.get('/api/laporan-mingguan', auth, asyncRoute(async (req, res) => {
       [tanggal],
     );
 
+    // Baris lama bisa tersimpan dengan sumber 'cron' — perlakukan sama
+    // seperti 'otomatis' agar tidak tampil "Belum ada data".
+    const sumberHari = report?.sumber === 'cron' ? 'otomatis' : report?.sumber;
     let status = 'Belum ada data';
     if (tanggal > today) status = 'Belum jatuh tempo';
-    else if (report?.sumber === 'manual') status = 'Sudah diupdate';
-    else if (report?.sumber === 'otomatis') status = 'Otomatis (carry-forward)';
+    else if (sumberHari === 'manual') status = 'Sudah diupdate';
+    else if (sumberHari === 'otomatis') status = 'Otomatis (carry-forward)';
 
     days.push({
       tanggal,
       hari: hariName(tanggal),
       status,
-      sumber: report?.sumber ?? null,
+      sumber: sumberHari ?? null,
       total: report?.total ?? null,
       report_id: report?.id ?? null,
     });

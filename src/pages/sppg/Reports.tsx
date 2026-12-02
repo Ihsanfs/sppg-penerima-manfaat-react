@@ -285,7 +285,7 @@ export default function Reports() {
               }
             >
               <option value="manual">Manual</option>
-              <option value="cron">Otomatis</option>
+              <option value="otomatis">Otomatis</option>
             </select>
           </FormField>
           <FormField label="Catatan" className="sm:col-span-2">

@@ -1306,5 +1306,8 @@
     },
     "restored": "Se restauraron {count} beneficiarios.",
     "partialFailed": "No se pudieron restaurar {failed} de {total} beneficiarios seleccionados."
+  },
+  "publicDashboard": {
+    "liveBadge": "Datos de hoy"
   }
 }

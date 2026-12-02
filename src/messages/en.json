@@ -1322,5 +1322,8 @@
     },
     "restored": "{count} penerima dipulihkan.",
     "partialFailed": "Gagal memulihkan {failed} dari {total} penerima yang dipilih."
+  },
+  "publicDashboard": {
+    "liveBadge": "Today's data"
   }
 }

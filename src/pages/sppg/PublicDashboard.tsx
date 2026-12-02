@@ -5,9 +5,10 @@ import { ErrorModal } from "@/components/sppg/error-modal";
 import { Button } from "@/components/ui/button";
 import { PageMeta } from "@/components/shared/page-meta";
 import { useTranslations } from "@/i18n";
+import { DocIcon, GroupIcon, UserCircleIcon, UserIcon } from "@/icons";
 import type { SnapshotInstitution } from "@/pages/sppg/types";
 import { useNavigate } from "react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const helper = createSppgColumnHelper<SnapshotInstitution>();
 
@@ -47,14 +48,62 @@ function profileName(profile: Record<string, unknown> | null): string {
   return "SPPG Samarang";
 }
 
+/** Hitung naik 0 → target; langsung ke target bila pengurangan gerak aktif. */
+function useCountUp(target: number, duration = 900): number {
+  const [value, setValue] = useState(0);
+  const reduced = useRef(
+    typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+
+  useEffect(() => {
+    if (reduced.current) {
+      setValue(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(target * eased));
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+
+  return value;
+}
+
+/**
+ * Format jam simpan (ISO dari server, UTC) menjadi jam WIB "20.01".
+ * Kembalikan null bila nilainya kosong/tidak valid — pemanggil
+ * menyembunyikan barisnya daripada menampilkan mentahan ISO.
+ */
+function formatWaktuWib(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  });
+}
+
+const fmt = (n: number) => n.toLocaleString("id-ID");
+
 export default function PublicDashboard() {
   const navigate = useNavigate();
   const tError = useTranslations("errorModal");
+  const t = useTranslations("publicDashboard");
   const [data, setData] = useState<Awaited<
     ReturnType<typeof api.publicDashboard>
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [barsIn, setBarsIn] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +125,19 @@ export default function PublicDashboard() {
     };
   }, [reloadKey, tError]);
 
+  // Batang rekap melebar dari 0 begitu data tampil (transisi CSS).
+  useEffect(() => {
+    if (!data) return;
+    const raf = requestAnimationFrame(() => setBarsIn(true));
+    return () => cancelAnimationFrame(raf);
+  }, [data]);
+
+  const total = useCountUp(data?.snapshot.total ?? 0);
+  const totalSekolah = useCountUp(data?.totalSekolah ?? 0);
+  const totalPosyandu = useCountUp(data?.totalPosyandu ?? 0);
+  const jumlahLaki = useCountUp(data?.jumlahLaki ?? 0);
+  const jumlahPerempuan = useCountUp(data?.jumlahPerempuan ?? 0);
+
   const tanggal = data
     ? new Date(`${data.tanggal}T00:00:00`).toLocaleDateString("id-ID", {
         weekday: "long",
@@ -85,6 +147,7 @@ export default function PublicDashboard() {
       })
     : "-";
 
+  const savedAt = formatWaktuWib(data?.savedToday?.saved_at);
   const maxRekap = Math.max(1, ...(data?.rekap.map((item) => item.nilai) ?? [1]));
 
   return (
@@ -95,24 +158,36 @@ export default function PublicDashboard() {
       />
 
       <header className="border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <div className="animate-rise mx-auto flex max-w-7xl flex-col gap-4 px-5 py-5 motion-reduce:animate-none sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-4">
-            <div className="flex size-12 items-center justify-center rounded-2xl bg-brand-500 text-lg font-bold text-white">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-lg font-bold text-white shadow-theme-xs">
               S
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium tracking-wide text-brand-500 uppercase">
                 {profileName(data?.profile ?? null)}
               </p>
               <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90 sm:text-2xl">
                 Dashboard Penerima Manfaat
               </h1>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Data agregat · {tanggal}
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                <span>
+                  Data agregat · {tanggal}
+                </span>
+                {data && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-500/15 dark:text-green-400">
+                    <span className="size-1.5 animate-pulse rounded-full bg-green-500" />
+                    {t("liveBadge")}
+                  </span>
+                )}
               </p>
             </div>
           </div>
-          <Button variant="outline" onClick={() => navigate("/login")}>
+          <Button
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={() => navigate("/login")}
+          >
             Area Admin
           </Button>
         </div>
@@ -130,40 +205,95 @@ export default function PublicDashboard() {
         />
 
         {!data && !error && (
-          <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400">
-            Memuat data publik...
+          <div
+            role="status"
+            className="animate-rise space-y-6 motion-reduce:animate-none"
+          >
+            <span className="sr-only">Memuat data publik...</span>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-28 animate-pulse rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                />
+              ))}
+            </div>
+            <div className="h-56 animate-pulse rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3" />
+            <div className="grid gap-6 xl:grid-cols-2">
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                />
+              ))}
+            </div>
           </div>
         )}
 
         {data && (
           <>
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard
-                label="Total penerima aktif"
-                value={data.snapshot.total}
-                hint="Seluruh lembaga"
-              />
-              <StatCard
-                label="Sekolah"
-                value={data.totalSekolah}
-                hint={`${data.sekolah.length} lembaga`}
-                accent="blue"
-              />
-              <StatCard
-                label="Posyandu"
-                value={data.totalPosyandu}
-                hint={`${data.posyandu.length} lembaga`}
-                accent="green"
-              />
-              <StatCard
-                label="Laki-laki / Perempuan"
-                value={`${data.jumlahLaki} / ${data.jumlahPerempuan}`}
-                hint="Komposisi gender"
-                accent="amber"
-              />
+              <div
+                className="animate-rise motion-reduce:animate-none"
+                style={{ animationDelay: "0ms" }}
+              >
+                <div className="h-full transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none">
+                  <StatCard
+                    label="Total penerima aktif"
+                    value={fmt(total)}
+                    hint="Seluruh lembaga"
+                    icon={<GroupIcon className="size-5" />}
+                  />
+                </div>
+              </div>
+              <div
+                className="animate-rise motion-reduce:animate-none"
+                style={{ animationDelay: "80ms" }}
+              >
+                <div className="h-full transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none">
+                  <StatCard
+                    label="Sekolah"
+                    value={fmt(totalSekolah)}
+                    hint={`${data.sekolah.length} lembaga`}
+                    accent="blue"
+                    icon={<DocIcon className="size-5" />}
+                  />
+                </div>
+              </div>
+              <div
+                className="animate-rise motion-reduce:animate-none"
+                style={{ animationDelay: "160ms" }}
+              >
+                <div className="h-full transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none">
+                  <StatCard
+                    label="Posyandu"
+                    value={fmt(totalPosyandu)}
+                    hint={`${data.posyandu.length} lembaga`}
+                    accent="green"
+                    icon={<UserCircleIcon className="size-5" />}
+                  />
+                </div>
+              </div>
+              <div
+                className="animate-rise motion-reduce:animate-none"
+                style={{ animationDelay: "240ms" }}
+              >
+                <div className="h-full transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none">
+                  <StatCard
+                    label="Laki-laki / Perempuan"
+                    value={`${fmt(jumlahLaki)} / ${fmt(jumlahPerempuan)}`}
+                    hint="Komposisi gender"
+                    accent="amber"
+                    icon={<UserIcon className="size-5" />}
+                  />
+                </div>
+              </div>
             </section>
 
-            <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+            <section
+              className="animate-rise rounded-2xl border border-gray-200 bg-white p-6 motion-reduce:animate-none dark:border-gray-800 dark:bg-white/3"
+              style={{ animationDelay: "120ms" }}
+            >
               <div className="mb-6">
                 <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
                   Rekap Kategori Penerima
@@ -173,24 +303,27 @@ export default function PublicDashboard() {
                 </p>
               </div>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {data.rekap.map((item) => (
+                {data.rekap.map((item, index) => (
                   <div
                     key={item.kode}
-                    className="rounded-xl border border-gray-100 p-4 dark:border-gray-800"
+                    className="animate-rise rounded-xl border border-gray-100 p-4 transition-all duration-300 motion-reduce:animate-none hover:-translate-y-0.5 hover:shadow-theme-xs motion-reduce:transform-none dark:border-gray-800"
+                    style={{ animationDelay: `${160 + index * 60}ms` }}
                   >
                     <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-gray-700 dark:text-gray-200">
                         {item.label}
                       </span>
-                      <span className="font-semibold text-gray-800 dark:text-white/90">
-                        {item.nilai}
+                      <span className="font-semibold text-gray-800 tabular-nums dark:text-white/90">
+                        {fmt(item.nilai)}
                       </span>
                     </div>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                       <div
-                        className="h-full rounded-full bg-brand-500"
+                        className="h-full rounded-full bg-brand-500 transition-[width] duration-700 ease-out motion-reduce:transition-none"
                         style={{
-                          width: `${Math.max(2, (item.nilai / maxRekap) * 100)}%`,
+                          width: barsIn
+                            ? `${Math.max(2, (item.nilai / maxRekap) * 100)}%`
+                            : "2%",
                         }}
                       />
                     </div>
@@ -199,7 +332,10 @@ export default function PublicDashboard() {
               </div>
             </section>
 
-            <section className="grid gap-6 xl:grid-cols-2">
+            <section
+              className="animate-rise grid gap-6 motion-reduce:animate-none xl:grid-cols-2"
+              style={{ animationDelay: "200ms" }}
+            >
               <DataTable
                 title="Sekolah"
                 description="Jumlah penerima manfaat per sekolah."
@@ -218,10 +354,10 @@ export default function PublicDashboard() {
               />
             </section>
 
-            {data.savedToday && (
-              <p className="text-center text-sm text-gray-500 dark:text-gray-400">
-                Snapshot hari ini tersimpan pukul {data.savedToday.saved_at} · total{" "}
-                {data.savedToday.total} penerima
+            {data.savedToday && savedAt && (
+              <p className="animate-rise text-center text-sm text-gray-500 motion-reduce:animate-none dark:text-gray-400">
+                Snapshot hari ini tersimpan pukul {savedAt} · total{" "}
+                {fmt(data.savedToday.total)} penerima
               </p>
             )}
 
